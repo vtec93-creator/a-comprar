@@ -1,0 +1,2638 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="A comprar" />
+  <meta name="application-name" content="A comprar" />
+  <meta name="description" content="Lista de la compra personal con tema OLED negro, habituales por categorías, gestión de supermercados y sincronización en vivo." />
+  <title>A comprar</title>
+
+  <!-- Vinculaciones dinámicas de icono y manifest -->
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="" />
+  <link id="dynamic-apple-icon" rel="apple-touch-icon" href="" />
+  <link id="dynamic-manifest" rel="manifest" href="" />
+
+  <!-- Tipografía Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            oled: '#000000',
+            surface0: '#0B0B0B',
+            surface1: '#121212',
+            surface2: '#181818',
+            surface3: '#222222',
+            accentBlue: '#90CAF9',
+            accentGreen: '#A5D6A7',
+            alertRed: '#FF8A80',
+            borderSubtle: '#282828',
+            borderMedium: '#333333',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    html, body {
+      background-color: #000000;
+      color: #F2F2F2;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    /* Ocultar barra de scroll en filas horizontales de chips manteniendo desplazamiento táctil */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Animación suave para el panel desplegable */
+    .collapse-panel {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
+    }
+    .collapse-panel.open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    .collapse-inner {
+      overflow: hidden;
+    }
+
+    /* Toast discreto inferior */
+    @keyframes toastPop {
+      0% { transform: translate(-50%, 16px); opacity: 0; }
+      15% { transform: translate(-50%, 0); opacity: 1; }
+      85% { transform: translate(-50%, 0); opacity: 1; }
+      100% { transform: translate(-50%, 10px); opacity: 0; }
+    }
+    .toast-anim {
+      animation: toastPop 2.1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+  </style>
+</head>
+<body class="bg-[#000000] text-[#F2F2F2] min-h-screen antialiased selection:bg-[#90CAF9]/30 selection:text-white">
+
+  <div id="app" class="max-w-2xl mx-auto min-h-screen flex flex-col bg-[#000000]">
+    <!-- CABECERA SUPERIOR EN DOS FILAS: TÍTULO + LISTAS ARRIBA Y COMPARTIENDO DEBAJO -->
+    <header class="sticky top-0 z-30 bg-[#0A0A0A]/95 backdrop-blur border-b border-[#242424] px-3.5 py-2.5 flex flex-col gap-2">
+      <!-- Fila 1: Marca completa a la izquierda + píldora Listas arriba a la derecha -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img id="header-brand-icon" alt="A comprar" class="w-9 h-9 rounded-xl shrink-0 border border-[#2C2C2C] object-cover" />
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-[#F2F2F2] leading-tight">A comprar</h1>
+            <p id="header-subtitle" class="text-xs font-medium text-[#90CAF9]">0 pendientes</p>
+          </div>
+        </div>
+
+        <button
+          id="btn-manage-shared-lists"
+          type="button"
+          onclick="abrirGestorListasCompartidas()"
+          class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#E0E0E0] bg-[#181818] border border-[#323232] hover:border-[#90CAF9]/50 hover:text-[#90CAF9] active:scale-95 transition inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+          <span>Listas</span>
+          <span id="btn-shared-lists-count" class="px-1.5 py-0.5 rounded-full bg-[#252525] text-[10px] text-[#90CAF9] leading-none">0</span>
+        </button>
+      </div>
+
+      <!-- Fila 2: Píldora que muestra la lista compartida o botón para compartir (alineada a la derecha) -->
+      <div class="flex items-center justify-end">
+        <button
+          id="btn-shared-room"
+          type="button"
+          onclick="gestionarSalaCompartida()"
+          class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#90CAF9] bg-[#1A2430] border border-[#90CAF9]/35 hover:bg-[#223040] active:scale-[0.99] transition inline-flex items-center gap-1.5 text-left leading-snug">
+          <span id="btn-shared-room-dot" class="w-2 h-2 rounded-full bg-[#90CAF9] shrink-0"></span>
+          <span id="btn-shared-room-label" class="break-words">Compartir lista</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 px-3.5 pt-3 pb-24 flex flex-col gap-3">
+
+      <!-- BOTÓN DESPLEGABLE SUPERIOR: CATÁLOGO DE PRODUCTOS -->
+      <button
+        id="btn-toggle-drawer"
+        type="button"
+        onclick="alternarMenuDesplegable()"
+        class="w-full rounded-2xl px-4 py-3 flex items-center justify-between gap-2 bg-[#161616] border border-[#2C2C2C] hover:border-[#3A3A3A] active:scale-[0.99] transition text-left">
+        <span class="flex items-center gap-2.5 min-w-0">
+          <span id="drawer-leading-icon" class="text-[#90CAF9] flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 11h4v-2h-4V7h-2v4H7v2h4v4h2v-4z" />
+            </svg>
+          </span>
+          <span id="drawer-label" class="text-sm font-semibold text-[#F2F2F2] truncate">Catálogo de productos</span>
+        </span>
+        <span id="drawer-chevron" class="text-[#90CAF9] transition-transform duration-200 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </span>
+      </button>
+
+      <!-- PANEL DESPLEGABLE CON TRES PESTAÑAS -->
+      <div id="drawer-collapse" class="collapse-panel">
+        <div class="collapse-inner">
+          <section class="rounded-2xl bg-[#121212] border border-[#282828] p-3 flex flex-col gap-3">
+            <!-- Selector de pestañas -->
+            <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#181818] border border-[#242424]">
+              <button
+                id="tab-btn-habituales"
+                type="button"
+                onclick="cambiarPestana(0)"
+                class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition text-center leading-tight bg-[#232C38] text-[#90CAF9]">
+                Productos (0)
+              </button>
+              <button
+                id="tab-btn-crear"
+                type="button"
+                onclick="cambiarPestana(1)"
+                class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition text-center leading-tight text-[#B8B8B8] hover:text-white">
+                Crear nuevo
+              </button>
+              <button
+                id="tab-btn-io"
+                type="button"
+                onclick="cambiarPestana(2)"
+                class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition text-center leading-tight text-[#B8B8B8] hover:text-white">
+                Guardar / Importar
+              </button>
+            </div>
+
+            <!-- PESTAÑA 0: PRODUCTOS (HABITUALES) -->
+            <div id="panel-habituales" class="flex flex-col gap-2.5">
+              <!-- Buscador -->
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-[#9E9E9E] pointer-events-none">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="7" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35" />
+                  </svg>
+                </span>
+                <input
+                  id="input-buscar-habitual"
+                  type="text"
+                  oninput="onBuscarHabitualChange(this.value)"
+                  placeholder="Buscar en tus productos..."
+                  class="w-full rounded-xl bg-[#0B0B0B] border border-[#2E2E2E] focus:border-[#90CAF9] outline-none pl-9 pr-9 py-2.5 text-sm text-[#F2F2F2] placeholder-[#7A7A7A] transition" />
+                <button
+                  id="btn-limpiar-busqueda-hab"
+                  type="button"
+                  onclick="limpiarBusquedaHabitual()"
+                  aria-label="Borrar búsqueda"
+                  class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#9E9E9E] hover:text-white">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Filtro por categoría -->
+              <div id="habituales-category-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+
+              <!-- Listado de productos -->
+              <div id="habituales-list-container" class="max-h-72 overflow-y-auto flex flex-col gap-1.5 pr-0.5"></div>
+            </div>
+
+            <!-- PESTAÑA 1: CREAR NUEVO -->
+            <div id="panel-crear" class="hidden flex-col gap-3">
+              <!-- Supermercado + Gestionar cadenas -->
+              <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-medium text-[#B8B8B8]">Supermercado:</span>
+                <div id="crear-super-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+              </div>
+
+              <!-- Categoría -->
+              <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-medium text-[#B8B8B8]">Categoría:</span>
+                <div id="crear-cat-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+              </div>
+
+              <!-- Foto / Emoticono + Nombre -->
+              <div class="flex items-center gap-2">
+                <button
+                  id="btn-crear-foto"
+                  type="button"
+                  onclick="abrirSelectorImagen('NUEVO_PROD')"
+                  title="Añadir foto o ver emoticono"
+                  class="shrink-0">
+                </button>
+
+                <input
+                  id="input-nuevo-producto"
+                  type="text"
+                  oninput="onNombreNuevoProductoChange(this.value)"
+                  onkeydown="if(event.key==='Enter'){ event.preventDefault(); guardarYAnadirNuevoProducto(); }"
+                  placeholder="Nombre del producto..."
+                  class="flex-1 min-w-0 rounded-xl bg-[#0B0B0B] border border-[#2E2E2E] focus:border-[#90CAF9] outline-none px-3 py-2.5 text-sm text-[#F2F2F2] placeholder-[#7A7A7A] transition" />
+              </div>
+
+              <!-- Pasillo opcional y Precio unitario (€) -->
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5">
+                  <label for="input-nuevo-pasillo" class="text-xs font-medium text-[#B8B8B8] shrink-0">Pasillo:</label>
+                  <input
+                    id="input-nuevo-pasillo"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="999"
+                    oninput="onPasilloNuevoChange(this.value)"
+                    onkeydown="if(event.key==='Enter'){ event.preventDefault(); guardarYAnadirNuevoProducto(); }"
+                    placeholder="Ej. 3"
+                    class="w-20 rounded-xl bg-[#0B0B0B] border border-[#2E2E2E] focus:border-[#90CAF9] outline-none px-2.5 py-2 text-sm text-[#F2F2F2] placeholder-[#7A7A7A] transition" />
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <label for="input-nuevo-precio" class="text-xs font-medium text-[#B8B8B8] shrink-0">Precio (€):</label>
+                  <input
+                    id="input-nuevo-precio"
+                    type="text"
+                    inputmode="decimal"
+                    oninput="onPrecioNuevoChange(this.value)"
+                    onkeydown="if(event.key==='Enter'){ event.preventDefault(); guardarYAnadirNuevoProducto(); }"
+                    placeholder="0,00"
+                    class="w-20 rounded-xl bg-[#0B0B0B] border border-[#2E2E2E] focus:border-[#90CAF9] outline-none px-2.5 py-2 text-sm text-[#F2F2F2] placeholder-[#7A7A7A] transition" />
+                </div>
+              </div>
+
+              <!-- Botón principal -->
+              <button
+                type="button"
+                onclick="guardarYAnadirNuevoProducto()"
+                class="w-full py-2.5 px-4 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-sm flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] transition shadow-sm">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />
+                </svg>
+                <span>Guardar en catálogo y añadir a la lista</span>
+              </button>
+            </div>
+
+            <!-- PESTAÑA 2: GUARDAR / IMPORTAR CATÁLOGO -->
+            <div id="panel-io" class="hidden flex-col gap-3">
+              <div class="rounded-xl bg-[#181818] border border-[#282828] p-3 flex flex-col gap-2">
+                <p class="text-xs font-semibold text-[#F2F2F2]">Exportar catálogo y supermercados</p>
+                <p class="text-[11px] text-[#A8A8A8] leading-relaxed">
+                  Guarda un archivo <code class="text-[#90CAF9]">.json</code> con tus productos, precios, pasillos, fotos y supermercados, o compártelo desde el móvil.
+                </p>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onclick="guardarCatalogoJson()"
+                    class="py-2.5 px-3 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs flex items-center justify-center gap-1.5 hover:brightness-105 active:scale-[0.98] transition">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4"/>
+                    </svg>
+                    <span>Guardar catálogo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onclick="compartirCatalogoJson()"
+                    class="py-2.5 px-3 rounded-xl bg-[#232C38] text-[#90CAF9] border border-[#90CAF9]/40 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-[#2B3746] active:scale-[0.98] transition">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                    </svg>
+                    <span>Compartir</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-[#181818] border border-[#282828] p-3 flex flex-col gap-2">
+                <p class="text-xs font-semibold text-[#F2F2F2]">Importar catálogo (.json)</p>
+                <p class="text-[11px] text-[#A8A8A8] leading-relaxed">
+                  Elige el modo de importación antes de seleccionar el archivo:
+                </p>
+                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#121212] border border-[#242424]">
+                  <button
+                    id="btn-modo-fusionar"
+                    type="button"
+                    onclick="seleccionarModoImportacion('fusionar')"
+                    class="py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-[#232C38] text-[#90CAF9]">
+                    Fusionar
+                  </button>
+                  <button
+                    id="btn-modo-reemplazar"
+                    type="button"
+                    onclick="seleccionarModoImportacion('reemplazar')"
+                    class="py-1.5 px-2 rounded-lg text-xs font-semibold transition text-[#B8B8B8] hover:text-white">
+                    Reemplazar
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onclick="dispararImportacionCatalogo()"
+                  class="w-full py-2.5 px-4 rounded-xl bg-[#1E2630] text-[#A5D6A7] border border-[#A5D6A7]/40 font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#25303D] active:scale-[0.99] transition mt-0.5">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12"/>
+                  </svg>
+                  <span>Seleccionar archivo .json</span>
+                </button>
+                <input id="file-picker-catalogo" type="file" accept=".json,application/json" class="hidden" onchange="onArchivoCatalogoSeleccionado(event)" />
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- FILTROS POR SUPERMERCADO EN LISTA PRINCIPAL -->
+      <div id="main-super-filter-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+
+      <!-- BOTÓN LIMPIAR TACHADOS DEBAJO DE LAS PÍLDORAS DE SUPERMERCADOS -->
+      <div id="clear-checked-bar" class="hidden flex items-center justify-end">
+        <button
+          id="btn-clear-checked"
+          type="button"
+          onclick="limpiarComprados()"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold text-[#FF8A80] bg-[#FF8A80]/10 border border-[#FF8A80]/25 hover:bg-[#FF8A80]/20 active:scale-95 transition inline-flex items-center gap-1.5 whitespace-nowrap">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+          </svg>
+          <span>Limpiar tachados</span>
+        </button>
+      </div>
+
+      <!-- LISTA PRINCIPAL DE LA COMPRA -->
+      <section id="shopping-list-container" class="flex flex-col gap-2"></section>
+    </main>
+  </div>
+
+  <!-- MODAL / DIÁLOGO REUTILIZABLE -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-black/80 items-center justify-center p-4" onclick="cerrarModalSiFondo(event)">
+    <div id="modal-card" class="w-full max-w-md rounded-2xl bg-[#181818] border border-[#333333] shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-4 py-3 border-b border-[#2A2A2A] flex items-center justify-between gap-2">
+        <h2 id="modal-title" class="text-base font-bold text-[#F2F2F2]">Título</h2>
+        <button
+          type="button"
+          onclick="cerrarModal()"
+          aria-label="Cerrar ventana"
+          class="p-1.5 rounded-lg text-[#B8B8B8] hover:text-white hover:bg-[#252525] transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="modal-body" class="p-4 overflow-y-auto flex flex-col gap-3 text-sm text-[#E0E0E0]"></div>
+      <div id="modal-footer" class="px-4 py-2.5 border-t border-[#2A2A2A] bg-[#141414] flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- TOAST DE NOTIFICACIÓN -->
+  <div id="toast-container" class="hidden fixed bottom-5 left-1/2 z-[60] pointer-events-none"></div>
+
+  <!-- INPUT OCULTO PARA CÁMARA / GALERÍA (CONVERTIDO A BASE64 OFFLINE) -->
+  <input id="file-picker-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="onArchivoImagenSeleccionado(event)" />
+  <input id="file-picker-gallery" type="file" accept="image/*" class="hidden" onchange="onArchivoImagenSeleccionado(event)" />
+
+  <script>
+    const STORAGE_KEYS = {
+      PRODUCTOS: 'acomprar_productos_v1',
+      HABITUALES: 'acomprar_habituales_v1',
+      SUPERMERCADOS: 'acomprar_supermercados_v1',
+      LISTAS_COMPARTIDAS: 'acomprar_listas_compartidas_v1'
+    };
+
+    const CATEGORIAS_DISPONIBLES = ['Comida', 'Limpieza', 'Higiene personal'];
+
+    const SUPERMERCADOS_INICIALES = [
+      { nombre: 'Aldi', logoDataUrl: null },
+      { nombre: 'Mercadona', logoDataUrl: null }
+    ];
+
+    const HABITUALES_INICIALES = [
+      { nombre: 'Leche semidesnatada', supermercado: 'Mercadona', categoria: 'Comida', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 10 },
+      { nombre: 'Pan de molde integral', supermercado: 'Mercadona', categoria: 'Comida', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 9 },
+      { nombre: 'Huevos camperos (12)', supermercado: 'Mercadona', categoria: 'Comida', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 8 },
+      { nombre: 'Plátanos de Canarias', supermercado: 'Aldi', categoria: 'Comida', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 7 },
+      { nombre: 'Pechuga de pollo', supermercado: 'Aldi', categoria: 'Comida', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 6 },
+      { nombre: 'Aceite de oliva virgen', supermercado: 'Aldi', categoria: 'Comida', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 5 },
+      { nombre: 'Detergente lavadora', supermercado: 'Mercadona', categoria: 'Limpieza', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 4 },
+      { nombre: 'Papel higiénico (12 rollos)', supermercado: 'Mercadona', categoria: 'Limpieza', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 4 },
+      { nombre: 'Gel de ducha', supermercado: 'Aldi', categoria: 'Higiene personal', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 3 },
+      { nombre: 'Pasta de dientes', supermercado: 'Aldi', categoria: 'Higiene personal', pasillo: null, precio: null, fotoDataUrl: null, vecesUsado: 3 }
+    ];
+
+    const state = {
+      productos: [],
+      habituales: [],
+      supermercados: [],
+      menuDesplegado: false,
+      tabActiva: 0,
+      filtroSupermercado: 'Todos',
+      filtroCategoriaHabitual: 'Todas',
+      busquedaHabitual: '',
+      textoProducto: '',
+      cantidadNueva: 1,
+      pasilloNuevo: null,
+      precioNuevo: null,
+      supermercadoSeleccionado: 'Aldi',
+      categoriaSeleccionada: 'Comida',
+      fotoNuevaDataUrl: null,
+      superFormNombre: '',
+      superFormLogoDataUrl: null,
+      editandoHabitualOriginalNombre: null,
+      editHabitualDraft: null,
+      destinoImagen: null,
+      salaCompartidaId: null,
+      salaCompartidaNombre: '',
+      listasCompartidasGuardadas: [],
+      nombreSalaPendienteCrear: '',
+      _aplicandoRemoto: false
+    };
+
+    function cargarJsonLocalStorage(clave, fallback) {
+      try {
+        const raw = localStorage.getItem(clave);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : fallback;
+      } catch (err) {
+        return fallback;
+      }
+    }
+
+    function guardarJsonLocalStorage(clave, valor) {
+      try {
+        localStorage.setItem(clave, JSON.stringify(valor));
+      } catch (err) {
+        mostrarToast('No se pudo guardar en memoria (espacio lleno)');
+      }
+    }
+
+    function normalizarPrecio(valor) {
+      if (valor === null || valor === undefined) return null;
+      const limpio = String(valor).trim().replace(',', '.').replace(/[^0-9.]/g, '');
+      if (!limpio) return null;
+      const num = parseFloat(limpio);
+      if (!Number.isFinite(num) || num <= 0) return null;
+      return Math.round(num * 100) / 100;
+    }
+
+    function formatearEuros(valor) {
+      const num = Number(valor);
+      if (!Number.isFinite(num) || num <= 0) return '';
+      return num.toFixed(2).replace('.', ',') + ' €';
+    }
+
+    function onPrecioNuevoChange(valor) {
+      state.precioNuevo = normalizarPrecio(valor);
+    }
+
+    function normalizarPasillo(valor) {
+      if (valor === null || valor === undefined || valor === '') return null;
+      const num = parseInt(String(valor).trim(), 10);
+      if (!Number.isFinite(num) || num <= 0) return null;
+      return num;
+    }
+
+    function normalizarListaSupermercados(lista) {
+      const mapa = new Map();
+      for (const item of lista) {
+        if (!item || !item.nombre) continue;
+        const limpio = String(item.nombre).trim();
+        if (!limpio) continue;
+        const clave = limpio.toLowerCase();
+        if (!mapa.has(clave)) {
+          mapa.set(clave, { nombre: limpio, logoDataUrl: item.logoDataUrl || null });
+        }
+      }
+      if (mapa.size === 0) {
+        mapa.set('aldi', { nombre: 'Aldi', logoDataUrl: null });
+        mapa.set('mercadona', { nombre: 'Mercadona', logoDataUrl: null });
+      }
+      return Array.from(mapa.values());
+    }
+
+    function inicializarDatosSiVacio() {
+      const supersGuardados = cargarJsonLocalStorage(STORAGE_KEYS.SUPERMERCADOS, null);
+      if (!supersGuardados || supersGuardados.length === 0) {
+        state.supermercados = normalizarListaSupermercados(SUPERMERCADOS_INICIALES);
+        guardarJsonLocalStorage(STORAGE_KEYS.SUPERMERCADOS, state.supermercados);
+      } else {
+        state.supermercados = normalizarListaSupermercados(supersGuardados);
+      }
+
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      if (!state.supermercados.some((s) => s.nombre.toLowerCase() === state.supermercadoSeleccionado.toLowerCase())) {
+        state.supermercadoSeleccionado = defaultSuper;
+      }
+
+      const habGuardados = cargarJsonLocalStorage(STORAGE_KEYS.HABITUALES, null);
+      if (!habGuardados) {
+        state.habituales = [...HABITUALES_INICIALES];
+        guardarJsonLocalStorage(STORAGE_KEYS.HABITUALES, state.habituales);
+      } else {
+        state.habituales = habGuardados.map((h) => ({
+          ...h,
+          supermercado: h.supermercado || defaultSuper,
+          pasillo: normalizarPasillo(h.pasillo),
+          precio: normalizarPrecio(h.precio)
+        }));
+      }
+
+      const listasGuardadas = cargarJsonLocalStorage(STORAGE_KEYS.LISTAS_COMPARTIDAS, []);
+      state.listasCompartidasGuardadas = Array.isArray(listasGuardadas) ? listasGuardadas : [];
+
+      const prodsGuardados = cargarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, []);
+      state.productos = prodsGuardados.map((p) => ({
+        ...p,
+        supermercado: p.supermercado || defaultSuper,
+        pasillo: normalizarPasillo(p.pasillo),
+        precio: normalizarPrecio(p.precio)
+      }));
+    }
+
+    function persistirTodo() {
+      guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+      guardarJsonLocalStorage(STORAGE_KEYS.HABITUALES, state.habituales);
+      guardarJsonLocalStorage(STORAGE_KEYS.SUPERMERCADOS, state.supermercados);
+      if (state.salaCompartidaId && !state._aplicandoRemoto && typeof window.sincronizarListaHaciaSala === 'function') {
+        window.sincronizarListaHaciaSala();
+      }
+    }
+
+    function obtenerEmoticonoProducto(nombreProducto, categoria) {
+      const t = String(nombreProducto || '').trim().toLowerCase();
+      if (t.includes('leche') || t.includes('batido') || t.includes('horchata')) return '🥛';
+      if (t.includes('queso') || t.includes('mozzarella') || t.includes('parmesano')) return '🧀';
+      if (t.includes('yogur') || t.includes('natilla') || t.includes('flan') || t.includes('cuajada')) return '🍨';
+      if (t.includes('mantequilla') || t.includes('margarina')) return '🧈';
+      if (t.includes('huevo')) return '🥚';
+      if (t.includes('pan') || t.includes('barra') || t.includes('baguette') || t.includes('molde') || t.includes('tostada')) return '🍞';
+      if (t.includes('croissant') || t.includes('cruas') || t.includes('bollo') || t.includes('magdalena') || t.includes('napolitana')) return '🥐';
+      if (t.includes('galleta') || t.includes('cookie')) return '🍪';
+      if (t.includes('cereal') || t.includes('avena') || t.includes('muesli') || t.includes('harina')) return '🥣';
+      if (t.includes('arroz') || t.includes('paella')) return '🍚';
+      if (t.includes('pasta') || t.includes('macarr') || t.includes('espaguet') || t.includes('fideo') || t.includes('lasaña')) return '🍝';
+      if (t.includes('plátano') || t.includes('platano') || t.includes('banana')) return '🍌';
+      if (t.includes('manzana')) return '🍎';
+      if (t.includes('pera')) return '🍐';
+      if (t.includes('naranja') || t.includes('mandarina') || t.includes('clementina')) return '🍊';
+      if (t.includes('limón') || t.includes('limon') || t.includes('lima')) return '🍋';
+      if (t.includes('fresa') || t.includes('fresón') || t.includes('frambuesa') || t.includes('arándano') || t.includes('arandano')) return '🍓';
+      if (t.includes('uva')) return '🍇';
+      if (t.includes('sandía') || t.includes('sandia')) return '🍉';
+      if (t.includes('melón') || t.includes('melon')) return '🍈';
+      if (t.includes('piña')) return '🍍';
+      if (t.includes('aguacate')) return '🥑';
+      if (t.includes('kiwi') || t.includes('mango') || t.includes('melocotón') || t.includes('melocoton')) return '🍑';
+      if (t.includes('tomate')) return '🍅';
+      if (t.includes('patata') || t.includes('papa')) return '🥔';
+      if (t.includes('zanahoria')) return '🥕';
+      if (t.includes('cebolla') || t.includes('puerro')) return '🧅';
+      if (t.includes('ajo')) return '🧄';
+      if (t.includes('lechuga') || t.includes('espinaca') || t.includes('acelga') || t.includes('ensalada') || t.includes('rúcula') || t.includes('rucula')) return '🥬';
+      if (t.includes('brócoli') || t.includes('brocoli') || t.includes('coliflor')) return '🥦';
+      if (t.includes('pimiento') || t.includes('guindilla')) return '🫑';
+      if (t.includes('pepino') || t.includes('calabacín') || t.includes('calabacin')) return '🥒';
+      if (t.includes('berenjena')) return '🍆';
+      if (t.includes('champiñ') || t.includes('seta')) return '🍄';
+      if (t.includes('maíz') || t.includes('maiz')) return '🌽';
+      if (t.includes('lenteja') || t.includes('garbanzo') || t.includes('alubia') || t.includes('judía') || t.includes('judia')) return '🫘';
+      if (t.includes('pollo') || t.includes('pavo') || t.includes('pechuga') || t.includes('muslo') || t.includes('alita')) return '🍗';
+      if (t.includes('carne') || t.includes('ternera') || t.includes('filete') || t.includes('solomillo') || t.includes('hamburguesa') || t.includes('picada') || t.includes('cerdo') || t.includes('lomo')) return '🥩';
+      if (t.includes('jamón') || t.includes('jamon') || t.includes('chorizo') || t.includes('salchich') || t.includes('fuet') || t.includes('bacon') || t.includes('embutido')) return '🥓';
+      if (t.includes('pescado') || t.includes('merluza') || t.includes('salmón') || t.includes('salmon') || t.includes('atún') || t.includes('atun') || t.includes('bacalao') || t.includes('lubina') || t.includes('dorada')) return '🐟';
+      if (t.includes('gamba') || t.includes('langostino') || t.includes('marisco')) return '🦐';
+      if (t.includes('calamar') || t.includes('pulpo') || t.includes('sepia')) return '🦑';
+      if (t.includes('aceite') || t.includes('vinagre')) return '🫒';
+      if (t.includes('sal') || t.includes('azúcar') || t.includes('azucar') || t.includes('especia') || t.includes('pimienta')) return '🧂';
+      if (t.includes('miel') || t.includes('mermelada')) return '🍯';
+      if (t.includes('chocolate') || t.includes('cacao') || t.includes('bombón') || t.includes('bombon')) return '🍫';
+      if (t.includes('helado')) return '🍨';
+      if (t.includes('pizza')) return '🍕';
+      if (t.includes('fruto seco') || t.includes('almendra') || t.includes('nuez') || t.includes('nueces') || t.includes('cacahuete')) return '🥜';
+      if (t.includes('agua')) return '💧';
+      if (t.includes('café') || t.includes('cafe') || t.includes('descafeinado')) return '☕';
+      if (t.includes('té') || t.includes('infusión') || t.includes('infusion') || t.includes('manzanilla')) return '🫖';
+      if (t.includes('zumo') || t.includes('jugo')) return '🧃';
+      if (t.includes('refresco') || t.includes('cola') || t.includes('fanta') || t.includes('tónica') || t.includes('tonica')) return '🥤';
+      if (t.includes('cerveza')) return '🍺';
+      if (t.includes('vino') || t.includes('cava')) return '🍷';
+      if (t.includes('papel higiénico') || t.includes('papel higienico') || t.includes('rollo') || t.includes('servilleta') || t.includes('pañuelo')) return '🧻';
+      if (t.includes('detergente') || t.includes('lavadora') || t.includes('suavizante') || t.includes('lejía') || t.includes('lejia') || t.includes('fregasuelos') || t.includes('limpia') || t.includes('lavavajillas') || t.includes('fairy')) return '🧴';
+      if (t.includes('estropajo') || t.includes('esponja') || t.includes('bayeta')) return '🧽';
+      if (t.includes('escoba') || t.includes('fregona')) return '🧹';
+      if (t.includes('bolsa') && t.includes('basura')) return '🗑️';
+      if (t.includes('champú') || t.includes('champu') || t.includes('gel') || t.includes('jabón') || t.includes('jabon') || t.includes('crema') || t.includes('desodorante') || t.includes('colonia')) return '🧴';
+      if (t.includes('diente') || t.includes('dentífrico') || t.includes('dentifrico') || t.includes('cepillo')) return '🪥';
+      if (t.includes('cuchilla') || t.includes('afeitar')) return '🪒';
+      if (t.includes('pañal') || t.includes('toallita')) return '👶';
+      if (t.includes('pienso') || t.includes('perro') || t.includes('gato') || t.includes('arena')) return '🐾';
+      if (categoria === 'Limpieza') return '🧹';
+      if (categoria === 'Higiene personal') return '🧼';
+      return '🛒';
+    }
+
+    function generarSvgNuevoLogo(size = 512) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bgRadial" cx="50%" cy="48%" r="56%" fx="50%" fy="48%">
+      <stop offset="0%" stop-color="#061A4A"/>
+      <stop offset="65%" stop-color="#031033"/>
+      <stop offset="100%" stop-color="#020B26"/>
+    </radialGradient>
+    <filter id="mintGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="coralGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#FF5A26" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bgRadial)"/>
+  <g filter="url(#mintGlow)" fill="none" stroke="#00F5B8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 192 246 L 192 104 A 24 24 0 0 1 216 80 L 336 80 A 24 24 0 0 1 360 104 L 360 132" stroke-width="17"/>
+    <line x1="360" y1="224" x2="360" y2="296" stroke-width="17" stroke-opacity="0.85"/>
+    <polyline points="218,124 228,135 247,113" stroke-width="13"/>
+    <line x1="270" y1="126" x2="332" y2="126" stroke-width="13"/>
+    <polyline points="218,172 228,183 247,161" stroke-width="13"/>
+    <line x1="270" y1="174" x2="304" y2="174" stroke-width="13"/>
+    <path d="M 88 122 L 124 122 C 134 122 140 128 143 138 L 185 316 C 189 332 201 341 217 341 L 366 341 C 381 341 392 332 396 317 L 418 212 C 420 202 414 193 403 190 L 395 188" stroke-width="25"/>
+    <path d="M 194 341 C 166 343 166 382 195 382 L 364 382" stroke-width="23"/>
+    <circle cx="222" cy="432" r="26" stroke-width="21"/>
+    <circle cx="348" cy="432" r="26" stroke-width="21"/>
+  </g>
+  <polyline points="222,232 272,286 410,112" fill="none" stroke="#FF5A26" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" filter="url(#coralGlow)"/>
+</svg>`;
+    }
+
+    function generarIconoDataUrl(size = 512) {
+      return new Promise((resolve) => {
+        try {
+          const svgString = generarSvgNuevoLogo(size);
+          const svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString);
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(svgDataUrl);
+              return;
+            }
+            ctx.drawImage(img, 0, 0, size, size);
+            resolve(canvas.toDataURL('image/png'));
+          };
+          img.onerror = () => resolve(svgDataUrl);
+          img.src = svgDataUrl;
+        } catch (err) {
+          resolve('');
+        }
+      });
+    }
+
+    async function configurarPWAEnlaceYManifest() {
+      try {
+        const svgLogo192 = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(generarSvgNuevoLogo(192));
+        const headerBrandEl = document.getElementById('header-brand-icon');
+        if (headerBrandEl) headerBrandEl.src = svgLogo192;
+
+        const [icon192, icon512] = await Promise.all([
+          generarIconoDataUrl(192),
+          generarIconoDataUrl(512)
+        ]);
+
+        const faviconEl = document.getElementById('dynamic-favicon');
+        const appleIconEl = document.getElementById('dynamic-apple-icon');
+        if (faviconEl && icon192) faviconEl.href = icon192;
+        if (appleIconEl && icon192) appleIconEl.href = icon192;
+        if (headerBrandEl && icon192) headerBrandEl.src = icon192;
+
+        const manifestObj = {
+          name: 'A comprar',
+          short_name: 'A comprar',
+          description: 'Lista de la compra personal con tema OLED negro, habituales y supermercados.',
+          start_url: './',
+          scope: './',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#000000',
+          theme_color: '#000000',
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+
+        const manifestLink = document.getElementById('dynamic-manifest');
+        if (manifestLink) {
+          const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+          manifestLink.href = URL.createObjectURL(blob);
+        }
+      } catch (err) {
+        console.warn('No se pudo configurar algún recurso PWA:', err);
+      }
+    }
+
+    function escapeHtml(texto) {
+      return String(texto ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJsAttr(texto) {
+      return String(texto ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'");
+    }
+
+    let toastTimeout = null;
+    function mostrarToast(mensaje) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      if (toastTimeout) clearTimeout(toastTimeout);
+      container.innerHTML = `
+        <div class="toast-anim px-4 py-2 rounded-full bg-[#222B35] text-[#E3F2FD] border border-[#90CAF9]/40 text-xs font-semibold shadow-xl whitespace-nowrap">
+          ${escapeHtml(mensaje)}
+        </div>
+      `;
+      container.classList.remove('hidden');
+      toastTimeout = setTimeout(() => {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+      }, 2150);
+    }
+
+    function renderCategoriaIconoSvg(categoria, extraClass = 'w-3.5 h-3.5') {
+      if (categoria === 'Limpieza') {
+        return `<svg class="${extraClass}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 19h14M9 19V9a3 3 0 016 0v10M7 13h10"/></svg>`;
+      }
+      if (categoria === 'Higiene personal') {
+        return `<svg class="${extraClass}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.5 3.5 5 6.2 5 9.5a5 5 0 01-10 0C7 9.2 9.5 6.5 12 3z"/></svg>`;
+      }
+      return `<svg class="${extraClass}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>`;
+    }
+
+    function renderSuperLogoMini(nombreSuper, sizePx = 22) {
+      const sup = state.supermercados.find((s) => s.nombre.toLowerCase() === String(nombreSuper || '').toLowerCase());
+      if (sup && sup.logoDataUrl) {
+        return `<img src="${sup.logoDataUrl}" alt="${escapeHtml(sup.nombre)}" style="width:${sizePx}px;height:${sizePx}px;" class="rounded-full object-cover shrink-0 border border-[#333333]" />`;
+      }
+      const iconSize = Math.max(14, Math.round(sizePx * 0.72));
+      return `
+        <span style="width:${sizePx}px;height:${sizePx}px;" class="rounded-full bg-[#1C2530] text-[#90CAF9] inline-flex items-center justify-center shrink-0">
+          <svg style="width:${iconSize}px;height:${iconSize}px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1-5h16l1 5M4 9h16v11H4V9zm5 11v-6h6v6"/>
+          </svg>
+        </span>
+      `;
+    }
+
+    function renderProductoVisualBadge(nombre, categoria, fotoDataUrl, sizePx = 44, opciones = {}) {
+      const { mostrarCamara = false, clickAmpliar = false } = opciones;
+      const emoji = obtenerEmoticonoProducto(nombre, categoria);
+      const badgeEmojiSize = Math.max(12, Math.round(sizePx * 0.44));
+      const badgeEmojiFont = Math.max(10, Math.round(sizePx * 0.26));
+      const mainEmojiFont = Math.max(16, Math.round(sizePx * 0.52));
+
+      const attrsClick = clickAmpliar && fotoDataUrl
+        ? `onclick="event.stopPropagation(); abrirFotoAmpliadaPorUrl('${escapeJsAttr(fotoDataUrl)}', '${escapeJsAttr(nombre)}')" title="Ampliar foto"`
+        : '';
+
+      if (fotoDataUrl) {
+        return `
+          <div ${attrsClick} style="width:${sizePx}px;height:${sizePx}px;" class="relative rounded-xl bg-[#222222] border border-[#2F2F2F] overflow-hidden shrink-0 ${clickAmpliar ? 'cursor-pointer' : ''}">
+            <img src="${fotoDataUrl}" alt="${escapeHtml(nombre || 'Producto')}" class="w-full h-full object-cover" />
+            <span style="width:${badgeEmojiSize}px;height:${badgeEmojiSize}px;font-size:${badgeEmojiFont}px;" class="absolute bottom-0.5 right-0.5 rounded-full bg-black/85 border border-white/15 flex items-center justify-center leading-none">
+              ${emoji}
+            </span>
+          </div>
+        `;
+      }
+
+      return `
+        <div style="width:${sizePx}px;height:${sizePx}px;" class="relative rounded-xl bg-[#222222] border border-[#2F2F2F] flex items-center justify-center shrink-0">
+          <span style="font-size:${mainEmojiFont}px;" class="leading-none select-none">${emoji}</span>
+          ${mostrarCamara ? `
+            <span class="absolute bottom-0.5 right-0.5 w-4.5 h-4.5 rounded-full bg-[#1E2630] border border-[#90CAF9]/40 text-[#90CAF9] flex items-center justify-center">
+              <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <circle cx="12" cy="13" r="3"/>
+              </svg>
+            </span>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function alternarMenuDesplegable() {
+      state.menuDesplegado = !state.menuDesplegado;
+      renderDrawerHeader();
+    }
+
+    function renderDrawerHeader() {
+      const collapse = document.getElementById('drawer-collapse');
+      const btn = document.getElementById('btn-toggle-drawer');
+      const label = document.getElementById('drawer-label');
+      const leadingIcon = document.getElementById('drawer-leading-icon');
+      const chevron = document.getElementById('drawer-chevron');
+      if (!collapse || !btn || !label || !leadingIcon || !chevron) return;
+
+      if (state.menuDesplegado) {
+        collapse.classList.add('open');
+        btn.className = 'w-full rounded-2xl px-4 py-3 flex items-center justify-between gap-2 bg-[#1E2630] border border-[#90CAF9] active:scale-[0.99] transition text-left';
+        label.textContent = 'Cerrar menú de catálogo';
+        leadingIcon.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
+        chevron.style.transform = 'rotate(180deg)';
+      } else {
+        collapse.classList.remove('open');
+        btn.className = 'w-full rounded-2xl px-4 py-3 flex items-center justify-between gap-2 bg-[#161616] border border-[#2C2C2C] hover:border-[#3A3A3A] active:scale-[0.99] transition text-left';
+        label.textContent = 'Catálogo de productos';
+        leadingIcon.innerHTML = `<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 11h4v-2h-4V7h-2v4H7v2h4v4h2v-4z"/></svg>`;
+        chevron.style.transform = 'rotate(0deg)';
+      }
+    }
+
+    function cambiarPestana(indice) {
+      state.tabActiva = indice;
+      const tabHab = document.getElementById('tab-btn-habituales');
+      const tabCrear = document.getElementById('tab-btn-crear');
+      const tabIo = document.getElementById('tab-btn-io');
+      const panelHab = document.getElementById('panel-habituales');
+      const panelCrear = document.getElementById('panel-crear');
+      const panelIo = document.getElementById('panel-io');
+
+      const baseTabCls = 'py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition text-center leading-tight text-[#B8B8B8] hover:text-white';
+      const activeTabCls = 'py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight bg-[#232C38] text-[#90CAF9]';
+
+      if (tabHab) tabHab.className = indice === 0 ? activeTabCls : baseTabCls;
+      if (tabCrear) tabCrear.className = indice === 1 ? activeTabCls : baseTabCls;
+      if (tabIo) tabIo.className = indice === 2 ? activeTabCls : baseTabCls;
+
+      if (panelHab) {
+        panelHab.classList.toggle('hidden', indice !== 0);
+        panelHab.classList.toggle('flex', indice === 0);
+      }
+      if (panelCrear) {
+        panelCrear.classList.toggle('hidden', indice !== 1);
+        panelCrear.classList.toggle('flex', indice === 1);
+      }
+      if (panelIo) {
+        panelIo.classList.toggle('hidden', indice !== 2);
+        panelIo.classList.toggle('flex', indice === 2);
+      }
+
+      if (indice === 0) renderHabituales();
+      else if (indice === 1) renderPestanaCrearNuevo();
+      else if (indice === 2) renderPestanaImportarExportar();
+    }
+
+    function onBuscarHabitualChange(valor) {
+      state.busquedaHabitual = valor;
+      const btnClear = document.getElementById('btn-limpiar-busqueda-hab');
+      if (btnClear) btnClear.classList.toggle('hidden', !valor || valor.trim().length === 0);
+      renderListadoHabituales();
+    }
+
+    function limpiarBusquedaHabitual() {
+      const input = document.getElementById('input-buscar-habitual');
+      if (input) input.value = '';
+      onBuscarHabitualChange('');
+    }
+
+    function seleccionarCategoriaHabitual(cat) {
+      state.filtroCategoriaHabitual = cat;
+      renderHabituales();
+    }
+
+    function renderHabituales() {
+      const tabHab = document.getElementById('tab-btn-habituales');
+      if (tabHab) tabHab.textContent = `Productos (${state.habituales.length})`;
+
+      const chipsContainer = document.getElementById('habituales-category-chips');
+      if (chipsContainer) {
+        const opciones = ['Todas', ...CATEGORIAS_DISPONIBLES];
+        chipsContainer.innerHTML = opciones.map((cat) => {
+          const activa = state.filtroCategoriaHabitual.toLowerCase() === cat.toLowerCase();
+          const clases = activa
+            ? 'bg-[#232C38] text-[#90CAF9] border-[#90CAF9]/60 font-semibold'
+            : 'bg-[#181818] text-[#D0D0D0] border-[#2C2C2C] hover:border-[#3D3D3D] font-medium';
+          const icono = cat !== 'Todas' ? renderCategoriaIconoSvg(cat, 'w-3.5 h-3.5') : '';
+          return `
+            <button
+              type="button"
+              onclick="seleccionarCategoriaHabitual('${escapeJsAttr(cat)}')"
+              class="px-3 py-1.5 rounded-full border text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition ${clases}">
+              ${icono}
+              <span>${escapeHtml(cat)}</span>
+            </button>
+          `;
+        }).join('');
+      }
+
+      renderListadoHabituales();
+    }
+
+    let longPressTimer = null;
+
+    function iniciarPulsacionLargaHabitual(event, nombreHabitual) {
+      if (event.target && event.target.closest('button')) return;
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        if (navigator.vibrate) {
+          try { navigator.vibrate(25); } catch (_) {}
+        }
+        abrirEditarHabitual(nombreHabitual);
+      }, 500);
+    }
+
+    function cancelarPulsacionLargaHabitual() {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    }
+
+    function renderListadoHabituales() {
+      const container = document.getElementById('habituales-list-container');
+      if (!container) return;
+
+      const q = state.busquedaHabitual.trim().toLowerCase();
+      const filtrados = state.habituales
+        .filter((hab) => {
+          const okCat = state.filtroCategoriaHabitual === 'Todas' ||
+            String(hab.categoria || '').toLowerCase() === state.filtroCategoriaHabitual.toLowerCase();
+          const okQuery = !q ||
+            String(hab.nombre || '').toLowerCase().includes(q) ||
+            String(hab.supermercado || '').toLowerCase().includes(q) ||
+            String(hab.categoria || '').toLowerCase().includes(q) ||
+            (hab.pasillo && (`pasillo ${hab.pasillo}`).includes(q));
+          return okCat && okQuery;
+        })
+        .sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }));
+
+      if (filtrados.length === 0) {
+        container.innerHTML = `
+          <p class="text-xs text-[#9E9E9E] py-4 text-center">
+            No hay productos en esta categoría. Créalo en «Crear nuevo».
+          </p>
+        `;
+        return;
+      }
+
+      const mostrarCabecerasCat = state.filtroCategoriaHabitual === 'Todas';
+      const grupos = new Map();
+      for (const hab of filtrados) {
+        const cat = hab.categoria || 'Comida';
+        if (!grupos.has(cat)) grupos.set(cat, []);
+        grupos.get(cat).push(hab);
+      }
+
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      let html = '';
+
+      for (const [catGrupo, itemsCat] of grupos.entries()) {
+        if (mostrarCabecerasCat) {
+          html += `
+            <div class="flex items-center gap-1.5 pt-1.5 pb-0.5 text-xs font-bold text-[#A5D6A7]">
+              ${renderCategoriaIconoSvg(catGrupo, 'w-3.5 h-3.5 text-[#A5D6A7]')}
+              <span>${escapeHtml(catGrupo)}</span>
+            </div>
+          `;
+        }
+
+        for (const hab of itemsCat) {
+          const enListaCantidad = state.productos
+            .filter((p) => !p.comprado && String(p.nombre || '').trim().toLowerCase() === String(hab.nombre || '').trim().toLowerCase())
+            .reduce((acc, p) => acc + (Number(p.cantidad) || 1), 0);
+
+          const estaEnLista = enListaCantidad > 0;
+          const cardCls = estaEnLista ? 'bg-[#12261B] border-[#2E7D32]' : 'bg-[#1A1A1A] border-[#2A2A2A]';
+          const pasilloVal = normalizarPasillo(hab.pasillo);
+
+          html += `
+            <div
+              onpointerdown="iniciarPulsacionLargaHabitual(event, '${escapeJsAttr(hab.nombre)}')"
+              onpointerup="cancelarPulsacionLargaHabitual()"
+              onpointerleave="cancelarPulsacionLargaHabitual()"
+              onpointercancel="cancelarPulsacionLargaHabitual()"
+              oncontextmenu="event.preventDefault(); abrirEditarHabitual('${escapeJsAttr(hab.nombre)}');"
+              title="Mantén pulsado para editar"
+              class="rounded-xl ${cardCls} border px-2.5 py-2 flex flex-col gap-1.5 select-none transition">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${renderProductoVisualBadge(hab.nombre, hab.categoria, hab.fotoDataUrl, 36)}
+                <p class="text-sm font-semibold text-[#F2F2F2] leading-snug break-words flex-1 min-w-0">${escapeHtml(hab.nombre)}</p>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pl-0.5">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  ${renderSuperLogoMini(hab.supermercado || defaultSuper, 16)}
+                  <span class="text-[11px] text-[#A5D6A7] truncate">${escapeHtml(hab.supermercado || defaultSuper)} · ${escapeHtml(hab.categoria || 'Comida')}</span>
+                  ${pasilloVal ? `<span class="px-1.5 py-0.5 rounded-md bg-[#232C38] text-[#90CAF9] border border-[#90CAF9]/30 text-[10px] font-semibold shrink-0">Pasillo ${pasilloVal}</span>` : ''}
+                  ${normalizarPrecio(hab.precio) !== null ? `<span class="px-1.5 py-0.5 rounded-md bg-[#1A2E22] text-[#A5D6A7] border border-[#A5D6A7]/30 text-[10px] font-semibold shrink-0">${escapeHtml(formatearEuros(hab.precio))}</span>` : ''}
+                  ${estaEnLista ? `<span class="px-1.5 py-0.5 rounded-md bg-[#2E7D32]/35 text-[#81C784] text-[11px] font-bold shrink-0">En lista: x${enListaCantidad}</span>` : ''}
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${estaEnLista ? `
+                    <button type="button" onclick="event.stopPropagation(); restarHabitualDeLista('${escapeJsAttr(hab.nombre)}')" title="Quitar o restar de la lista" class="w-8 h-8 rounded-full bg-[#FF8A80]/20 text-[#FF8A80] border border-[#FF8A80]/40 flex items-center justify-center shrink-0 hover:bg-[#FF8A80]/30 active:scale-90 transition font-bold">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/></svg>
+                    </button>
+                  ` : ''}
+                  <button type="button" onclick="event.stopPropagation(); sumarHabitualALista('${escapeJsAttr(hab.nombre)}')" title="Añadir a la lista" class="w-8 h-8 rounded-full bg-[#90CAF9] text-[#003258] flex items-center justify-center shrink-0 hover:brightness-105 active:scale-90 transition font-bold">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+                  </button>
+                  <button type="button" onclick="event.stopPropagation(); eliminarHabitual('${escapeJsAttr(hab.nombre)}')" title="Quitar del catálogo" class="w-8 h-8 rounded-full text-[#9E9E9E] hover:text-[#FF8A80] hover:bg-[#242424] flex items-center justify-center shrink-0 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      container.innerHTML = html;
+    }
+
+    function sumarHabitualALista(nombreHabitual) {
+      const hab = state.habituales.find((h) => String(h.nombre || '').toLowerCase() === String(nombreHabitual || '').toLowerCase());
+      if (!hab) return;
+
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      const supFinal = (hab.supermercado || defaultSuper).trim() || defaultSuper;
+      const catFinal = hab.categoria || 'Comida';
+      const pasilloFinal = normalizarPasillo(hab.pasillo);
+      const precioFinal = normalizarPrecio(hab.precio);
+
+      asegurarSupermercadoExiste(supFinal);
+
+      const existenteEnLista = state.productos.find(
+        (p) => !p.comprado &&
+          String(p.nombre || '').trim().toLowerCase() === hab.nombre.trim().toLowerCase() &&
+          String(p.supermercado || '').trim().toLowerCase() === supFinal.toLowerCase()
+      );
+
+      if (existenteEnLista) {
+        existenteEnLista.cantidad = (Number(existenteEnLista.cantidad) || 1) + 1;
+        if (pasilloFinal !== null && existenteEnLista.pasillo == null) existenteEnLista.pasillo = pasilloFinal;
+        if (precioFinal !== null && normalizarPrecio(existenteEnLista.precio) === null) existenteEnLista.precio = precioFinal;
+      } else {
+        state.productos.unshift({
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          nombre: hab.nombre.trim(),
+          cantidad: 1,
+          supermercado: supFinal,
+          categoria: catFinal,
+          pasillo: pasilloFinal,
+          precio: precioFinal,
+          comprado: false,
+          fotoDataUrl: hab.fotoDataUrl || null
+        });
+      }
+
+      hab.vecesUsado = (Number(hab.vecesUsado) || 0) + 1;
+      if (state.filtroSupermercado !== 'Todos' && state.filtroSupermercado.toLowerCase() !== supFinal.toLowerCase()) {
+        state.filtroSupermercado = 'Todos';
+      }
+
+      persistirTodo();
+      renderHabituales();
+      renderListaPrincipal();
+      mostrarToast(`Añadido: ${hab.nombre}`);
+    }
+
+    function restarHabitualDeLista(nombreHabitual) {
+      const idx = state.productos.findIndex(
+        (p) => !p.comprado && String(p.nombre || '').trim().toLowerCase() === String(nombreHabitual || '').trim().toLowerCase()
+      );
+      if (idx === -1) return;
+
+      const prod = state.productos[idx];
+      const cantActual = Number(prod.cantidad) || 1;
+      if (cantActual > 1) {
+        prod.cantidad = cantActual - 1;
+        mostrarToast(`Restado 1: ${prod.nombre} (x${prod.cantidad})`);
+      } else {
+        state.productos.splice(idx, 1);
+        mostrarToast(`Quitado de la lista: ${prod.nombre}`);
+      }
+
+      persistirTodo();
+      renderHabituales();
+      renderListaPrincipal();
+    }
+
+    function eliminarHabitual(nombreHabitual) {
+      abrirModal({
+        titulo: 'Confirmar eliminación',
+        cuerpoHtml: `
+          <p class="text-sm text-[#E0E0E0]">
+            ¿Estás seguro de que quieres eliminar <strong class="text-[#F2F2F2]">${escapeHtml(nombreHabitual)}</strong> de tus productos?
+          </p>
+        `,
+        botonesHtml: `
+          <button type="button" onclick="cerrarModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-[#B8B8B8] hover:text-white bg-[#242424] transition">No</button>
+          <button type="button" onclick="confirmarEliminarHabitual('${escapeJsAttr(nombreHabitual)}')" class="px-4 py-2 rounded-xl bg-[#FF8A80] text-[#3B0907] font-bold text-xs hover:brightness-105 transition">Sí</button>
+        `
+      });
+    }
+
+    function confirmarEliminarHabitual(nombreHabitual) {
+      state.habituales = state.habituales.filter(
+        (h) => String(h.nombre || '').toLowerCase() !== String(nombreHabitual || '').toLowerCase()
+      );
+      persistirTodo();
+      cerrarModal();
+      renderHabituales();
+      mostrarToast('Eliminado del catálogo');
+    }
+
+    function abrirEditarHabitual(nombreHabitual) {
+      const hab = state.habituales.find((h) => String(h.nombre || '').toLowerCase() === String(nombreHabitual || '').toLowerCase());
+      if (!hab) return;
+      state.editandoHabitualOriginalNombre = hab.nombre;
+      state.editHabitualDraft = {
+        nombre: hab.nombre,
+        supermercado: hab.supermercado || (state.supermercados[0]?.nombre || 'Aldi'),
+        categoria: hab.categoria || 'Comida',
+        pasillo: normalizarPasillo(hab.pasillo),
+        precio: normalizarPrecio(hab.precio),
+        fotoDataUrl: hab.fotoDataUrl || null
+      };
+      renderModalEditarHabitual();
+    }
+
+    function renderModalEditarHabitual() {
+      const d = state.editHabitualDraft;
+      if (!d) return;
+
+      const catChips = CATEGORIAS_DISPONIBLES.map((cat) => {
+        const sel = d.categoria.toLowerCase() === cat.toLowerCase();
+        const cls = sel ? 'bg-[#232C38] text-[#90CAF9] border-[#90CAF9]/60 font-semibold' : 'bg-[#121212] text-[#D0D0D0] border-[#2C2C2C] font-medium';
+        return `<button type="button" onclick="setEditHabitualCampo('categoria', '${escapeJsAttr(cat)}')" class="px-3 py-1.5 rounded-full border text-xs shrink-0 transition ${cls}">${escapeHtml(cat)}</button>`;
+      }).join('');
+
+      const supChips = state.supermercados.map((sup) => {
+        const sel = d.supermercado.toLowerCase() === sup.nombre.toLowerCase();
+        const cls = sel ? 'bg-[#232C38] text-[#90CAF9] border-[#90CAF9]/60 font-semibold' : 'bg-[#121212] text-[#D0D0D0] border-[#2C2C2C] font-medium';
+        return `<button type="button" onclick="setEditHabitualCampo('supermercado', '${escapeJsAttr(sup.nombre)}')" class="px-3 py-1.5 rounded-full border text-xs flex items-center gap-1.5 shrink-0 transition ${cls}">${renderSuperLogoMini(sup.nombre, 18)}<span>${escapeHtml(sup.nombre)}</span></button>`;
+      }).join('');
+
+      abrirModal({
+        titulo: 'Editar producto',
+        cuerpoHtml: `
+          <div class="flex flex-col gap-3">
+            <div>
+              <label class="block text-xs text-[#B8B8B8] mb-1">Nombre</label>
+              <input id="input-edit-hab-nombre" type="text" value="${escapeHtml(d.nombre)}" oninput="if(state.editHabitualDraft) state.editHabitualDraft.nombre = this.value" class="w-full rounded-xl bg-[#121212] border border-[#333333] focus:border-[#90CAF9] outline-none px-3 py-2 text-sm text-[#F2F2F2]" />
+            </div>
+            <div class="flex items-end gap-3 flex-wrap">
+              <div>
+                <label class="block text-xs text-[#B8B8B8] mb-1">Pasillo (opcional)</label>
+                <input id="input-edit-hab-pasillo" type="number" inputmode="numeric" min="1" max="999" value="${d.pasillo !== null && d.pasillo !== undefined ? escapeHtml(d.pasillo) : ''}" oninput="if(state.editHabitualDraft) state.editHabitualDraft.pasillo = normalizarPasillo(this.value)" placeholder="Ej. 3" class="w-24 rounded-xl bg-[#121212] border border-[#333333] focus:border-[#90CAF9] outline-none px-3 py-2 text-sm text-[#F2F2F2]" />
+              </div>
+              <div>
+                <label class="block text-xs text-[#B8B8B8] mb-1">Precio unitario (€)</label>
+                <input id="input-edit-hab-precio" type="text" inputmode="decimal" value="${d.precio !== null && d.precio !== undefined ? escapeHtml(String(d.precio).replace('.', ',')) : ''}" oninput="if(state.editHabitualDraft) state.editHabitualDraft.precio = normalizarPrecio(this.value)" placeholder="0,00" class="w-28 rounded-xl bg-[#121212] border border-[#333333] focus:border-[#90CAF9] outline-none px-3 py-2 text-sm text-[#F2F2F2]" />
+              </div>
+            </div>
+            <div>
+              <p class="text-xs font-semibold text-[#D0D0D0] mb-1.5">Categoría:</p>
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">${catChips}</div>
+            </div>
+            <div>
+              <p class="text-xs font-semibold text-[#D0D0D0] mb-1.5">Supermercado:</p>
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">${supChips}</div>
+            </div>
+            <div class="flex items-center gap-3 pt-1">
+              ${renderProductoVisualBadge(d.nombre, d.categoria, d.fotoDataUrl, 50)}
+              <button type="button" onclick="abrirSelectorImagen('EDITAR_HAB')" class="px-3 py-2 rounded-xl border border-[#3A3A3A] bg-[#202020] hover:bg-[#282828] text-xs font-semibold text-[#90CAF9] transition">
+                ${d.fotoDataUrl ? 'Cambiar foto' : 'Añadir foto'}
+              </button>
+              ${d.fotoDataUrl ? `<button type="button" onclick="quitarFotoEditHabitual()" class="px-2.5 py-2 rounded-xl text-xs text-[#FF8A80] hover:bg-[#FF8A80]/10 transition">Quitar</button>` : ''}
+            </div>
+          </div>
+        `,
+        botonesHtml: `
+          <button type="button" onclick="cerrarModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#B8B8B8] hover:text-white transition">Cancelar</button>
+          <button type="button" onclick="guardarEdicionHabitual()" class="px-4 py-2 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs hover:brightness-105 transition">Guardar</button>
+        `
+      });
+    }
+
+    function setEditHabitualCampo(campo, valor) {
+      if (!state.editHabitualDraft) return;
+      const inp = document.getElementById('input-edit-hab-nombre');
+      if (inp) state.editHabitualDraft.nombre = inp.value;
+      const inpPasillo = document.getElementById('input-edit-hab-pasillo');
+      if (inpPasillo) state.editHabitualDraft.pasillo = normalizarPasillo(inpPasillo.value);
+      const inpPrecio = document.getElementById('input-edit-hab-precio');
+      if (inpPrecio) state.editHabitualDraft.precio = normalizarPrecio(inpPrecio.value);
+      state.editHabitualDraft[campo] = valor;
+      renderModalEditarHabitual();
+    }
+
+    function quitarFotoEditHabitual() {
+      if (!state.editHabitualDraft) return;
+      const inp = document.getElementById('input-edit-hab-nombre');
+      if (inp) state.editHabitualDraft.nombre = inp.value;
+      const inpPasillo = document.getElementById('input-edit-hab-pasillo');
+      if (inpPasillo) state.editHabitualDraft.pasillo = normalizarPasillo(inpPasillo.value);
+      state.editHabitualDraft.fotoDataUrl = null;
+      renderModalEditarHabitual();
+    }
+
+    function guardarEdicionHabitual() {
+      if (!state.editHabitualDraft || !state.editandoHabitualOriginalNombre) return;
+      const inp = document.getElementById('input-edit-hab-nombre');
+      const limpio = (inp ? inp.value : state.editHabitualDraft.nombre).trim();
+      if (!limpio) {
+        mostrarToast('El nombre no puede estar vacío');
+        return;
+      }
+      const inpPasillo = document.getElementById('input-edit-hab-pasillo');
+      const pasilloEditado = normalizarPasillo(inpPasillo ? inpPasillo.value : state.editHabitualDraft.pasillo);
+      const inpPrecio = document.getElementById('input-edit-hab-precio');
+      const precioEditado = normalizarPrecio(inpPrecio ? inpPrecio.value : state.editHabitualDraft.precio);
+
+      const originalLower = state.editandoHabitualOriginalNombre.toLowerCase();
+      const idx = state.habituales.findIndex((h) => String(h.nombre || '').toLowerCase() === originalLower);
+      if (idx >= 0) {
+        const previo = state.habituales[idx];
+        state.habituales[idx] = {
+          ...previo,
+          nombre: limpio,
+          supermercado: state.editHabitualDraft.supermercado || (state.supermercados[0]?.nombre || 'Aldi'),
+          categoria: state.editHabitualDraft.categoria || 'Comida',
+          pasillo: pasilloEditado,
+          precio: precioEditado,
+          fotoDataUrl: state.editHabitualDraft.fotoDataUrl || null
+        };
+      }
+
+      state.productos.forEach((p) => {
+        if (!p.comprado && String(p.nombre || '').trim().toLowerCase() === originalLower) {
+          p.nombre = limpio;
+          p.supermercado = state.editHabitualDraft.supermercado || p.supermercado;
+          p.categoria = state.editHabitualDraft.categoria || p.categoria;
+          p.pasillo = pasilloEditado;
+          p.precio = precioEditado;
+          p.fotoDataUrl = state.editHabitualDraft.fotoDataUrl || null;
+        }
+      });
+
+      persistirTodo();
+      state.editandoHabitualOriginalNombre = null;
+      state.editHabitualDraft = null;
+      cerrarModal();
+      renderHabituales();
+      renderListaPrincipal();
+      mostrarToast('Producto actualizado');
+    }
+
+    function renderPestanaCrearNuevo() {
+      const supChips = document.getElementById('crear-super-chips');
+      if (supChips) {
+        let html = state.supermercados.map((sup) => {
+          const sel = state.supermercadoSeleccionado.toLowerCase() === sup.nombre.toLowerCase();
+          const cls = sel ? 'bg-[#232C38] text-[#90CAF9] border-[#90CAF9]/60 font-semibold' : 'bg-[#181818] text-[#D0D0D0] border-[#2C2C2C] hover:border-[#3D3D3D] font-medium';
+          return `<button type="button" onclick="seleccionarSupermercadoCrear('${escapeJsAttr(sup.nombre)}')" class="px-3 py-1.5 rounded-full border text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition ${cls}">${renderSuperLogoMini(sup.nombre, 18)}<span>${escapeHtml(sup.nombre)}</span></button>`;
+        }).join('');
+
+        html += `<button type="button" onclick="abrirDialogoGestionarSupermercados()" class="px-3 py-1.5 rounded-full border border-[#343434] bg-[#1C1C1C] text-[#E0E0E0] hover:border-[#90CAF9]/50 text-xs font-medium flex items-center gap-1 shrink-0 active:scale-95 transition"><span>⚙️ Gestionar cadenas</span></button>`;
+        supChips.innerHTML = html;
+      }
+
+      const catChips = document.getElementById('crear-cat-chips');
+      if (catChips) {
+        catChips.innerHTML = CATEGORIAS_DISPONIBLES.map((cat) => {
+          const sel = state.categoriaSeleccionada.toLowerCase() === cat.toLowerCase();
+          const cls = sel ? 'bg-[#232C38] text-[#90CAF9] border-[#90CAF9]/60 font-semibold' : 'bg-[#181818] text-[#D0D0D0] border-[#2C2C2C] hover:border-[#3D3D3D] font-medium';
+          return `<button type="button" onclick="seleccionarCategoriaCrear('${escapeJsAttr(cat)}')" class="px-3 py-1.5 rounded-full border text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition ${cls}">${renderCategoriaIconoSvg(cat, 'w-3.5 h-3.5')}<span>${escapeHtml(cat)}</span></button>`;
+        }).join('');
+      }
+
+      renderBadgeCrearNuevo();
+    }
+
+    function renderBadgeCrearNuevo() {
+      const btnFoto = document.getElementById('btn-crear-foto');
+      if (!btnFoto) return;
+      btnFoto.innerHTML = renderProductoVisualBadge(state.textoProducto, state.categoriaSeleccionada, state.fotoNuevaDataUrl, 50, { mostrarCamara: true });
+    }
+
+    function seleccionarSupermercadoCrear(nombreSup) {
+      state.supermercadoSeleccionado = nombreSup;
+      renderPestanaCrearNuevo();
+    }
+
+    function seleccionarCategoriaCrear(cat) {
+      state.categoriaSeleccionada = cat;
+      renderPestanaCrearNuevo();
+    }
+
+    function onNombreNuevoProductoChange(valor) {
+      state.textoProducto = valor;
+      renderBadgeCrearNuevo();
+    }
+
+    function onPasilloNuevoChange(valor) {
+      state.pasilloNuevo = normalizarPasillo(valor);
+    }
+
+    function asegurarSupermercadoExiste(nombreSup) {
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      const limpia = (nombreSup || '').trim();
+      if (!limpia) return defaultSuper;
+      const existe = state.supermercados.some((s) => s.nombre.toLowerCase() === limpia.toLowerCase());
+      if (!existe) {
+        state.supermercados.push({ nombre: limpia, logoDataUrl: null });
+        state.supermercados = normalizarListaSupermercados(state.supermercados);
+      }
+      return limpia;
+    }
+
+    function guardarYAnadirNuevoProducto() {
+      const inputNombre = document.getElementById('input-nuevo-producto');
+      const nombreLimpio = (inputNombre ? inputNombre.value : state.textoProducto).trim();
+      if (!nombreLimpio) {
+        mostrarToast('Escribe el nombre del producto');
+        if (inputNombre) inputNombre.focus();
+        return;
+      }
+
+      const inputPasillo = document.getElementById('input-nuevo-pasillo');
+      const pasilloFinal = normalizarPasillo(inputPasillo ? inputPasillo.value : state.pasilloNuevo);
+
+      const inputPrecio = document.getElementById('input-nuevo-precio');
+      const precioFinal = normalizarPrecio(inputPrecio ? inputPrecio.value : state.precioNuevo);
+
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      const cadenaFinal = asegurarSupermercadoExiste(state.supermercadoSeleccionado || defaultSuper);
+      const catFinal = state.categoriaSeleccionada || 'Comida';
+      const cantFinal = Math.max(1, state.cantidadNueva);
+      const fotoActual = state.fotoNuevaDataUrl;
+
+      const existenteEnLista = state.productos.find(
+        (p) => !p.comprado &&
+          String(p.nombre || '').trim().toLowerCase() === nombreLimpio.toLowerCase() &&
+          String(p.supermercado || '').trim().toLowerCase() === cadenaFinal.toLowerCase()
+      );
+
+      if (existenteEnLista) {
+        existenteEnLista.cantidad = (Number(existenteEnLista.cantidad) || 1) + cantFinal;
+        if (pasilloFinal !== null) existenteEnLista.pasillo = pasilloFinal;
+        if (precioFinal !== null) existenteEnLista.precio = precioFinal;
+        if (fotoActual) existenteEnLista.fotoDataUrl = fotoActual;
+      } else {
+        state.productos.unshift({
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          nombre: nombreLimpio,
+          cantidad: cantFinal,
+          supermercado: cadenaFinal,
+          categoria: catFinal,
+          pasillo: pasilloFinal,
+          precio: precioFinal,
+          comprado: false,
+          fotoDataUrl: fotoActual || null
+        });
+      }
+
+      const idxHab = state.habituales.findIndex(
+        (h) => String(h.nombre || '').trim().toLowerCase() === nombreLimpio.toLowerCase()
+      );
+      if (idxHab >= 0) {
+        const previo = state.habituales[idxHab];
+        state.habituales[idxHab] = {
+          nombre: previo.nombre || nombreLimpio,
+          supermercado: cadenaFinal,
+          categoria: catFinal,
+          pasillo: pasilloFinal !== null ? pasilloFinal : normalizarPasillo(previo.pasillo),
+          precio: precioFinal !== null ? precioFinal : normalizarPrecio(previo.precio),
+          fotoDataUrl: fotoActual || previo.fotoDataUrl || null,
+          vecesUsado: (Number(previo.vecesUsado) || 0) + 1
+        };
+      } else {
+        state.habituales.unshift({
+          nombre: nombreLimpio,
+          supermercado: cadenaFinal,
+          categoria: catFinal,
+          pasillo: pasilloFinal,
+          precio: precioFinal,
+          fotoDataUrl: fotoActual || null,
+          vecesUsado: 1
+        });
+      }
+
+      persistirTodo();
+
+      state.textoProducto = '';
+      state.cantidadNueva = 1;
+      state.pasilloNuevo = null;
+      state.precioNuevo = null;
+      state.fotoNuevaDataUrl = null;
+      if (inputNombre) inputNombre.value = '';
+      if (inputPasillo) inputPasillo.value = '';
+      if (inputPrecio) inputPrecio.value = '';
+
+      renderPestanaCrearNuevo();
+      renderHabituales();
+      renderFiltrosSupermercadoPrincipal();
+      renderListaPrincipal();
+      mostrarToast(`Guardado y añadido: ${nombreLimpio}`);
+    }
+
+    function abrirDialogoGestionarSupermercados() {
+      state.superFormNombre = '';
+      state.superFormLogoDataUrl = null;
+      renderModalGestionSupermercados();
+    }
+
+    function renderModalGestionSupermercados() {
+      const logoPreview = state.superFormLogoDataUrl
+        ? `<img src="${state.superFormLogoDataUrl}" alt="Logo" class="w-full h-full object-cover" />`
+        : `<svg class="w-6 h-6 text-[#90CAF9]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1-5h16l1 5M4 9h16v11H4V9zm5 11v-6h6v6"/></svg>`;
+
+      const puedeEliminar = state.supermercados.length > 1;
+      const listaHtml = state.supermercados.map((sup) => `
+        <div onclick="cargarSuperEnFormulario('${escapeJsAttr(sup.nombre)}')" class="rounded-xl bg-[#121212] border border-[#2A2A2A] hover:border-[#3F3F3F] px-3 py-2 flex items-center gap-2.5 cursor-pointer transition">
+          ${renderSuperLogoMini(sup.nombre, 24)}
+          <span class="flex-1 text-sm font-medium text-[#F2F2F2] truncate">${escapeHtml(sup.nombre)}</span>
+          ${puedeEliminar
+            ? `<button type="button" onclick="event.stopPropagation(); eliminarSupermercado('${escapeJsAttr(sup.nombre)}')" title="Eliminar supermercado" class="p-1.5 rounded-lg text-[#FF8A80] hover:bg-[#FF8A80]/15 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>`
+            : `<span class="text-[11px] text-[#9E9E9E] font-medium">Base</span>`
+          }
+        </div>
+      `).join('');
+
+      abrirModal({
+        titulo: 'Gestionar Supermercados',
+        cuerpoHtml: `
+          <div class="flex flex-col gap-3">
+            <div>
+              <label class="block text-xs text-[#B8B8B8] mb-1">Nuevo o editar nombre (ej. Carrefour...)</label>
+              <input id="input-super-nombre" type="text" value="${escapeHtml(state.superFormNombre)}" oninput="state.superFormNombre = this.value" placeholder="Nombre del supermercado" class="w-full rounded-xl bg-[#121212] border border-[#333333] focus:border-[#90CAF9] outline-none px-3 py-2 text-sm text-[#F2F2F2]" />
+            </div>
+            <div class="flex items-center gap-3">
+              <div onclick="abrirSelectorImagen('LOGO_SUPER')" class="w-12 h-12 rounded-full bg-[#121212] border border-[#333333] overflow-hidden flex items-center justify-center shrink-0 cursor-pointer">${logoPreview}</div>
+              <button type="button" onclick="abrirSelectorImagen('LOGO_SUPER')" class="px-3 py-2 rounded-xl border border-[#3A3A3A] bg-[#202020] hover:bg-[#282828] text-xs font-semibold text-[#90CAF9] transition">${state.superFormLogoDataUrl ? 'Cambiar logo' : 'Subir logo'}</button>
+              ${state.superFormLogoDataUrl ? `<button type="button" onclick="quitarLogoSuperForm()" class="px-2.5 py-2 rounded-xl text-xs text-[#FF8A80] hover:bg-[#FF8A80]/10 transition">Quitar</button>` : ''}
+            </div>
+            <hr class="border-[#2B2B2B]" />
+            <p class="text-[11px] text-[#9E9E9E]">Supermercados guardados (toca para editar o eliminar):</p>
+            <div class="max-h-48 overflow-y-auto flex flex-col gap-1.5 pr-0.5">${listaHtml}</div>
+          </div>
+        `,
+        botonesHtml: `
+          <button type="button" onclick="cerrarModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#B8B8B8] hover:text-white transition">Cerrar</button>
+          <button type="button" onclick="guardarSupermercadoDesdeModal()" class="px-4 py-2 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs hover:brightness-105 transition">Guardar / Listo</button>
+        `
+      });
+    }
+
+    function cargarSuperEnFormulario(nombreSup) {
+      const sup = state.supermercados.find((s) => s.nombre.toLowerCase() === String(nombreSup || '').toLowerCase());
+      if (!sup) return;
+      state.superFormNombre = sup.nombre;
+      state.superFormLogoDataUrl = sup.logoDataUrl || null;
+      renderModalGestionSupermercados();
+    }
+
+    function quitarLogoSuperForm() {
+      state.superFormLogoDataUrl = null;
+      renderModalGestionSupermercados();
+    }
+
+    function guardarSupermercadoDesdeModal() {
+      const inp = document.getElementById('input-super-nombre');
+      const limpia = (inp ? inp.value : state.superFormNombre).trim();
+      if (!limpia) {
+        cerrarModal();
+        return;
+      }
+
+      const idx = state.supermercados.findIndex((s) => s.nombre.toLowerCase() === limpia.toLowerCase());
+      if (idx >= 0) {
+        state.supermercados[idx] = { nombre: limpia, logoDataUrl: state.superFormLogoDataUrl };
+      } else {
+        state.supermercados.push({ nombre: limpia, logoDataUrl: state.superFormLogoDataUrl });
+      }
+
+      state.supermercados = normalizarListaSupermercados(state.supermercados);
+      state.supermercadoSeleccionado = limpia;
+      state.superFormNombre = '';
+      state.superFormLogoDataUrl = null;
+
+      persistirTodo();
+      cerrarModal();
+      renderPestanaCrearNuevo();
+      renderFiltrosSupermercadoPrincipal();
+      renderListaPrincipal();
+      mostrarToast(`Supermercado guardado: ${limpia}`);
+    }
+
+    function eliminarSupermercado(nombreSup) {
+      if (state.supermercados.length <= 1) return;
+      const restantes = state.supermercados.filter((s) => s.nombre.toLowerCase() !== nombreSup.toLowerCase());
+      const superDestino = restantes[0]?.nombre || 'Aldi';
+
+      state.productos = state.productos.map((p) => String(p.supermercado || '').toLowerCase() === nombreSup.toLowerCase() ? { ...p, supermercado: superDestino } : p);
+      state.habituales = state.habituales.map((h) => String(h.supermercado || '').toLowerCase() === nombreSup.toLowerCase() ? { ...h, supermercado: superDestino } : h);
+      state.supermercados = normalizarListaSupermercados(restantes);
+
+      if (state.supermercadoSeleccionado.toLowerCase() === nombreSup.toLowerCase()) state.supermercadoSeleccionado = superDestino;
+      if (state.filtroSupermercado.toLowerCase() === nombreSup.toLowerCase()) state.filtroSupermercado = 'Todos';
+      if (state.superFormNombre.toLowerCase() === nombreSup.toLowerCase()) { state.superFormNombre = ''; state.superFormLogoDataUrl = null; }
+
+      persistirTodo();
+      renderModalGestionSupermercados();
+      renderPestanaCrearNuevo();
+      renderHabituales();
+      renderFiltrosSupermercadoPrincipal();
+      renderListaPrincipal();
+      mostrarToast(`Supermercado eliminado: ${nombreSup}`);
+    }
+
+    function seleccionarFiltroSupermercado(nombreSup) {
+      state.filtroSupermercado = nombreSup;
+      renderFiltrosSupermercadoPrincipal();
+      renderListaPrincipal();
+    }
+
+    function renderFiltrosSupermercadoPrincipal() {
+      const container = document.getElementById('main-super-filter-chips');
+      if (!container) return;
+      const opciones = [{ nombre: 'Todos', logoDataUrl: null }, ...state.supermercados];
+      container.innerHTML = opciones.map((sup) => {
+        const sel = state.filtroSupermercado.toLowerCase() === sup.nombre.toLowerCase();
+        const cls = sel ? 'bg-[#232C38] text-[#90CAF9] border-[#90CAF9]/60 font-semibold' : 'bg-[#161616] text-[#D0D0D0] border-[#2A2A2A] hover:border-[#3B3B3B] font-medium';
+        const logoHtml = sup.nombre !== 'Todos' ? renderSuperLogoMini(sup.nombre, 18) : '';
+        return `<button type="button" onclick="seleccionarFiltroSupermercado('${escapeJsAttr(sup.nombre)}')" class="px-3 py-1.5 rounded-full border text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition ${cls}">${logoHtml}<span>${escapeHtml(sup.nombre)}</span></button>`;
+      }).join('');
+    }
+
+    function compararProductosPorPasillo(a, b) {
+      if (Boolean(a.comprado) !== Boolean(b.comprado)) return a.comprado ? 1 : -1;
+      const pa = normalizarPasillo(a.pasillo);
+      const pb = normalizarPasillo(b.pasillo);
+      if (pa !== null && pb !== null && pa !== pb) return pa - pb;
+      if (pa !== null && pb === null) return -1;
+      if (pa === null && pb !== null) return 1;
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    }
+
+    function obtenerProductosFiltradosOrdenados() {
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      return state.productos
+        .filter((prod) => state.filtroSupermercado === 'Todos' || String(prod.supermercado || defaultSuper).toLowerCase() === state.filtroSupermercado.toLowerCase())
+        .sort(compararProductosPorPasillo);
+    }
+
+    function renderCabeceraEstado(productosFiltrados) {
+      const pendientes = productosFiltrados.filter((p) => !p.comprado).length;
+      const subtitulo = document.getElementById('header-subtitle');
+      if (subtitulo) {
+        const sufijoFiltro = state.filtroSupermercado !== 'Todos' ? ` · ${state.filtroSupermercado}` : '';
+        subtitulo.textContent = `${pendientes} pendientes${sufijoFiltro}`;
+      }
+      const hayTachados = state.productos.some((p) => p.comprado);
+      const barLimpiar = document.getElementById('clear-checked-bar');
+      if (barLimpiar) barLimpiar.classList.toggle('hidden', !hayTachados);
+      const btnLimpiar = document.getElementById('btn-clear-checked');
+      if (btnLimpiar) btnLimpiar.classList.toggle('hidden', !hayTachados);
+    }
+
+    function renderTarjetaProducto(prod) {
+      const tachadoCls = prod.comprado ? 'line-through text-[#F2F2F2]/45' : 'text-[#F2F2F2]';
+      const catCls = prod.comprado ? 'text-[#A5D6A7]/45' : 'text-[#A5D6A7]/90';
+      const cardBg = prod.comprado ? 'bg-[#101010]' : 'bg-[#181818]';
+      const cantidadNum = Number(prod.cantidad) || 1;
+      const pasilloVal = normalizarPasillo(prod.pasillo);
+      const precioUnit = normalizarPrecio(prod.precio);
+
+      const pasilloHtml = pasilloVal !== null
+        ? `<span class="px-1.5 py-0.5 rounded-md ${prod.comprado ? 'bg-[#1E242B]/50 text-[#90CAF9]/45 border-[#90CAF9]/15' : 'bg-[#232C38] text-[#90CAF9] border-[#90CAF9]/35'} border text-[11px] font-semibold shrink-0">Pasillo ${pasilloVal}</span>`
+        : '';
+
+      const cantidadHtml = cantidadNum > 1
+        ? `<span class="px-1.5 py-0.5 rounded-md ${prod.comprado ? 'bg-[#69F0AE]/10 text-[#69F0AE]/45 border-[#69F0AE]/20' : 'bg-[#69F0AE]/15 text-[#69F0AE] border-[#69F0AE]/45'} border text-xs font-bold leading-none shrink-0">x${cantidadNum}</span>`
+        : '';
+
+      const precioHtml = precioUnit !== null
+        ? `<span class="px-1.5 py-0.5 rounded-md ${prod.comprado ? 'bg-[#69F0AE]/10 text-[#69F0AE]/45 border-[#69F0AE]/20' : 'bg-[#69F0AE]/15 text-[#69F0AE] border-[#69F0AE]/45'} border text-xs font-bold leading-none shrink-0">${escapeHtml(formatearEuros(precioUnit))}</span>`
+        : '';
+
+      return `
+        <div class="rounded-2xl ${cardBg} border border-[#282828] px-2 py-2 flex items-center gap-2 transition">
+          <button type="button" onclick="toggleComprado(${prod.id})" aria-label="${prod.comprado ? 'Desmarcar comprado' : 'Marcar comprado'}" class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition active:scale-90">
+            ${prod.comprado
+              ? `<span class="w-5 h-5 rounded-md bg-[#90CAF9] text-[#003258] flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></span>`
+              : `<span class="w-5 h-5 rounded-md border-2 border-[#7A7A7A] hover:border-[#90CAF9] transition"></span>`
+            }
+          </button>
+
+          ${renderProductoVisualBadge(prod.nombre, prod.categoria, prod.fotoDataUrl, 44, { clickAmpliar: true })}
+
+          <div class="flex-1 min-w-0 py-0.5 flex flex-col gap-0.5">
+            <p class="text-sm font-medium ${tachadoCls} leading-snug break-words">${escapeHtml(prod.nombre)}</p>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] ${catCls} truncate">${escapeHtml(prod.categoria || 'Comida')}</span>
+              ${pasilloHtml}
+              ${cantidadHtml}
+              ${precioHtml}
+            </div>
+          </div>
+
+          <button type="button" onclick="eliminarProducto(${prod.id})" title="Eliminar" aria-label="Eliminar ${escapeHtml(prod.nombre)}" class="w-9 h-9 rounded-xl text-[#FF8A80] hover:bg-[#FF8A80]/10 flex items-center justify-center shrink-0 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderListaPrincipal() {
+      const container = document.getElementById('shopping-list-container');
+      if (!container) return;
+
+      const filtrados = obtenerProductosFiltradosOrdenados();
+      renderCabeceraEstado(filtrados);
+
+      if (filtrados.length === 0) {
+        container.innerHTML = `
+          <div class="py-14 flex flex-col items-center justify-center text-center gap-2">
+            <p class="text-base font-medium text-[#9E9E9E]">Tu lista está vacía</p>
+            <button type="button" onclick="state.menuDesplegado = true; state.tabActiva = 0; renderDrawerHeader(); cambiarPestana(0);" class="px-4 py-2 rounded-xl text-sm font-semibold text-[#90CAF9] hover:bg-[#161E28] flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+              <span>añadir productos a la lista</span>
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.filtroSupermercado === 'Todos') {
+        const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+        const grupos = new Map();
+        for (const p of filtrados) {
+          const sup = p.supermercado || defaultSuper;
+          if (!grupos.has(sup)) grupos.set(sup, []);
+          grupos.get(sup).push(p);
+        }
+
+        let html = '';
+        for (const [cadena, itemsGrupo] of grupos.entries()) {
+          const ordenadosGrupo = [...itemsGrupo].sort(compararProductosPorPasillo);
+          const pendientesGrupo = ordenadosGrupo.filter((p) => !p.comprado).length;
+
+          html += `
+            <div class="flex items-center gap-2 pt-2 pb-0.5 px-0.5">
+              ${renderSuperLogoMini(cadena, 22)}
+              <span class="text-sm font-bold text-[#90CAF9]">${escapeHtml(cadena)} (${pendientesGrupo} pendientes)</span>
+            </div>
+          `;
+          html += ordenadosGrupo.map((prod) => renderTarjetaProducto(prod)).join('');
+
+          const totalSuper = ordenadosGrupo.reduce((acc, item) => {
+            const pr = normalizarPrecio(item.precio);
+            if (pr === null) return acc;
+            return acc + pr * (Number(item.cantidad) || 1);
+          }, 0);
+
+          html += `
+            <div class="rounded-xl bg-[#121212] border border-[#262626] px-3 py-2 flex items-center justify-between gap-2 mt-0.5 mb-1">
+              <span class="text-xs text-[#B8B8B8]">Precio total estimado</span>
+              <span class="text-xs font-bold ${totalSuper > 0 ? 'text-[#A5D6A7]' : 'text-[#888888]'}">${totalSuper > 0 ? escapeHtml(formatearEuros(totalSuper)) : '0,00 €'}</span>
+            </div>
+          `;
+        }
+        container.innerHTML = html;
+      } else {
+        let html = filtrados.map((prod) => renderTarjetaProducto(prod)).join('');
+        const totalFiltrado = filtrados.reduce((acc, item) => {
+          const pr = normalizarPrecio(item.precio);
+          if (pr === null) return acc;
+          return acc + pr * (Number(item.cantidad) || 1);
+        }, 0);
+        html += `
+          <div class="rounded-xl bg-[#121212] border border-[#262626] px-3 py-2 flex items-center justify-between gap-2 mt-1">
+            <span class="text-xs text-[#B8B8B8]">Precio total estimado</span>
+            <span class="text-xs font-bold ${totalFiltrado > 0 ? 'text-[#A5D6A7]' : 'text-[#888888]'}">${totalFiltrado > 0 ? escapeHtml(formatearEuros(totalFiltrado)) : '0,00 €'}</span>
+          </div>
+        `;
+        container.innerHTML = html;
+      }
+    }
+
+    function toggleComprado(idProducto) {
+      const prod = state.productos.find((p) => p.id === idProducto);
+      if (!prod) return;
+      prod.comprado = !prod.comprado;
+      persistirTodo();
+      renderHabituales();
+      renderListaPrincipal();
+    }
+
+    function eliminarProducto(idProducto) {
+      state.productos = state.productos.filter((p) => p.id !== idProducto);
+      persistirTodo();
+      renderHabituales();
+      renderListaPrincipal();
+      mostrarToast('Producto eliminado');
+    }
+
+    function limpiarComprados() {
+      const numTachados = state.productos.filter((p) => p.comprado).length;
+      if (numTachados === 0) return;
+
+      const textoCantidad = numTachados === 1
+        ? 'el artículo tachado'
+        : `los <strong class="text-[#F2F2F2]">${numTachados}</strong> artículos tachados`;
+
+      abrirModal({
+        titulo: 'Limpiar tachados',
+        cuerpoHtml: `
+          <p class="text-sm text-[#E0E0E0] leading-relaxed">
+            ¿Quieres eliminar ${textoCantidad} de la lista?
+          </p>
+        `,
+        botonesHtml: `
+          <button type="button" onclick="cerrarModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-[#B8B8B8] hover:text-white bg-[#242424] transition">No</button>
+          <button type="button" onclick="confirmarLimpiarComprados()" class="px-4 py-2 rounded-xl bg-[#FF8A80] text-[#3B0907] font-bold text-xs hover:brightness-105 transition">Sí, limpiar</button>
+        `
+      });
+    }
+
+    function confirmarLimpiarComprados() {
+      state.productos = state.productos.filter((p) => !p.comprado);
+      persistirTodo();
+      cerrarModal();
+      renderListaPrincipal();
+      mostrarToast('Productos tachados eliminados');
+    }
+
+    function abrirSelectorImagen(destino) {
+      state.destinoImagen = destino;
+      const esLogo = destino === 'LOGO_SUPER';
+      abrirModal({
+        titulo: esLogo ? 'Logo del supermercado' : 'Foto del producto',
+        cuerpoHtml: `<p class="text-xs text-[#C8C8C8]">Selecciona la imagen desde tu galería o haz una foto. Se guardará en el almacenamiento local del móvil para funcionar sin conexión.</p>`,
+        botonesHtml: `
+          <button type="button" onclick="dispararInputImagen('gallery')" class="px-3.5 py-2 rounded-xl border border-[#383838] bg-[#222222] text-[#90CAF9] font-semibold text-xs flex items-center gap-1.5"><span>Galería</span></button>
+          <button type="button" onclick="dispararInputImagen('camera')" class="px-3.5 py-2 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs flex items-center gap-1.5"><span>Cámara</span></button>
+        `
+      });
+    }
+
+    function dispararInputImagen(origen) {
+      const inputEl = document.getElementById(origen === 'camera' ? 'file-picker-camera' : 'file-picker-gallery');
+      if (!inputEl) return;
+      inputEl.value = '';
+      inputEl.click();
+    }
+
+    function onArchivoImagenSeleccionado(event) {
+      const file = event?.target?.files?.[0];
+      const destino = state.destinoImagen;
+      state.destinoImagen = null;
+      if (!file || !destino) return;
+
+      comprimirArchivoImagenABase64(file, 640, 0.78).then((dataUrl) => {
+        if (!dataUrl) {
+          mostrarToast('No se pudo cargar la imagen');
+          return;
+        }
+        if (destino === 'NUEVO_PROD') {
+          state.fotoNuevaDataUrl = dataUrl;
+          cerrarModal();
+          renderBadgeCrearNuevo();
+        } else if (destino === 'EDITAR_HAB') {
+          if (state.editHabitualDraft) {
+            const inp = document.getElementById('input-edit-hab-nombre');
+            if (inp) state.editHabitualDraft.nombre = inp.value;
+            const inpPasillo = document.getElementById('input-edit-hab-pasillo');
+            if (inpPasillo) state.editHabitualDraft.pasillo = normalizarPasillo(inpPasillo.value);
+            state.editHabitualDraft.fotoDataUrl = dataUrl;
+          }
+          renderModalEditarHabitual();
+        } else if (destino === 'LOGO_SUPER') {
+          const inp = document.getElementById('input-super-nombre');
+          if (inp) state.superFormNombre = inp.value;
+          state.superFormLogoDataUrl = dataUrl;
+          renderModalGestionSupermercados();
+        }
+      }).catch(() => {
+        mostrarToast('Error procesando la imagen');
+      });
+    }
+
+    function comprimirArchivoImagenABase64(file, maxLado = 640, calidad = 0.78) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxLado || h > maxLado) {
+              if (w >= h) { h = Math.round((h * maxLado) / w); w = maxLado; }
+              else { w = Math.round((w * maxLado) / h); h = maxLado; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { resolve(e.target?.result || null); return; }
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', calidad));
+          };
+          img.onerror = () => resolve(e.target?.result || null);
+          img.src = e.target?.result || '';
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function abrirFotoAmpliadaPorUrl(dataUrl, titulo = 'Vista previa') {
+      abrirModal({
+        titulo: titulo || 'Vista previa',
+        cuerpoHtml: `<div class="flex items-center justify-center"><img src="${dataUrl}" alt="${escapeHtml(titulo)}" class="w-full max-h-80 object-contain rounded-xl bg-[#101010] border border-[#2B2B2B]" /></div>`,
+        botonesHtml: `<button type="button" onclick="cerrarModal()" class="px-4 py-2 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs">Cerrar</button>`
+      });
+    }
+
+    function abrirModal({ titulo, cuerpoHtml, botonesHtml }) {
+      const backdrop = document.getElementById('modal-backdrop');
+      const titleEl = document.getElementById('modal-title');
+      const bodyEl = document.getElementById('modal-body');
+      const footerEl = document.getElementById('modal-footer');
+      if (!backdrop || !titleEl || !bodyEl || !footerEl) return;
+
+      titleEl.textContent = titulo || '';
+      bodyEl.innerHTML = cuerpoHtml || '';
+      footerEl.innerHTML = botonesHtml || '';
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+
+    function cerrarModal() {
+      const backdrop = document.getElementById('modal-backdrop');
+      if (!backdrop) return;
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    function cerrarModalSiFondo(event) {
+      if (event.target && event.target.id === 'modal-backdrop') cerrarModal();
+    }
+
+    let modoImportacionCatalogo = 'fusionar';
+
+    function seleccionarModoImportacion(modo) {
+      modoImportacionCatalogo = modo === 'reemplazar' ? 'reemplazar' : 'fusionar';
+      renderPestanaImportarExportar();
+    }
+
+    function renderPestanaImportarExportar() {
+      const btnFus = document.getElementById('btn-modo-fusionar');
+      const btnReemp = document.getElementById('btn-modo-reemplazar');
+      if (!btnFus || !btnReemp) return;
+
+      const activoCls = 'py-1.5 px-2 rounded-lg text-xs font-bold transition bg-[#232C38] text-[#90CAF9]';
+      const inactivoCls = 'py-1.5 px-2 rounded-lg text-xs font-semibold transition text-[#B8B8B8] hover:text-white';
+      btnFus.className = modoImportacionCatalogo === 'fusionar' ? activoCls : inactivoCls;
+      btnReemp.className = modoImportacionCatalogo === 'reemplazar' ? activoCls : inactivoCls;
+    }
+
+    function construirPayloadCatalogo() {
+      return {
+        app: 'A comprar',
+        version: 1,
+        exportadoEn: new Date().toISOString(),
+        supermercados: normalizarListaSupermercados(state.supermercados),
+        habituales: state.habituales.map((h) => ({
+          nombre: String(h.nombre || '').trim(),
+          supermercado: h.supermercado || (state.supermercados[0]?.nombre || 'Aldi'),
+          categoria: h.categoria || 'Comida',
+          pasillo: normalizarPasillo(h.pasillo),
+          precio: normalizarPrecio(h.precio),
+          fotoDataUrl: h.fotoDataUrl || null,
+          vecesUsado: Number(h.vecesUsado) || 0
+        }))
+      };
+    }
+
+    function descargarBlobJson(jsonStr, nombreArchivo = 'catalogo-a-comprar.json') {
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nombreArchivo;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function guardarCatalogoJson() {
+      const payload = construirPayloadCatalogo();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const nombreArchivo = 'catalogo-a-comprar.json';
+
+      try {
+        if (typeof window.showSaveFilePicker === 'function') {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: nombreArchivo,
+            types: [{ description: 'Archivo JSON de catálogo', accept: { 'application/json': ['.json'] } }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(jsonStr);
+          await writable.close();
+          mostrarToast('Catálogo guardado');
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') { mostrarToast('Guardado cancelado'); return; }
+      }
+
+      descargarBlobJson(jsonStr, nombreArchivo);
+      mostrarToast('Catálogo descargado en Descargas');
+    }
+
+    async function compartirCatalogoJson() {
+      const payload = construirPayloadCatalogo();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const nombreArchivo = 'catalogo-a-comprar.json';
+
+      try {
+        const archivo = new File([jsonStr], nombreArchivo, { type: 'application/json' });
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [archivo] }))) {
+          await navigator.share({ title: 'Catálogo - A comprar', text: 'Catálogo de productos y supermercados de A comprar', files: [archivo] });
+          mostrarToast('Catálogo compartido');
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+
+      descargarBlobJson(jsonStr, nombreArchivo);
+      mostrarToast('Archivo descargado para compartir');
+    }
+
+    function dispararImportacionCatalogo() {
+      const input = document.getElementById('file-picker-catalogo');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
+
+    function onArchivoCatalogoSeleccionado(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const raw = String(e.target?.result || '');
+          const parsed = JSON.parse(raw);
+          const habsEntrantes = Array.isArray(parsed)
+            ? parsed
+            : (Array.isArray(parsed?.habituales) ? parsed.habituales : (Array.isArray(parsed?.productos) ? parsed.productos : null));
+          if (!habsEntrantes) { mostrarToast('Archivo de catálogo no válido'); return; }
+          const supersEntrantes = Array.isArray(parsed?.supermercados) ? parsed.supermercados : [];
+          procesarDatosImportados(habsEntrantes, supersEntrantes, modoImportacionCatalogo);
+        } catch (err) {
+          mostrarToast('No se pudo leer el archivo .json');
+        }
+      };
+      reader.onerror = () => mostrarToast('Error al abrir el archivo');
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function procesarDatosImportados(habsEntrantes, supersEntrantes, modo) {
+      const limpiosHab = habsEntrantes
+        .filter((h) => h && String(h.nombre || '').trim())
+        .map((h) => ({
+          nombre: String(h.nombre).trim(),
+          supermercado: String(h.supermercado || 'Aldi').trim() || 'Aldi',
+          categoria: CATEGORIAS_DISPONIBLES.includes(h.categoria) ? h.categoria : 'Comida',
+          pasillo: normalizarPasillo(h.pasillo),
+          precio: normalizarPrecio(h.precio),
+          fotoDataUrl: typeof h.fotoDataUrl === 'string' && h.fotoDataUrl.startsWith('data:image/') ? h.fotoDataUrl : null,
+          vecesUsado: Number(h.vecesUsado) || 0
+        }));
+
+      if (modo === 'reemplazar') {
+        state.supermercados = supersEntrantes.length > 0
+          ? normalizarListaSupermercados(supersEntrantes)
+          : normalizarListaSupermercados([...SUPERMERCADOS_INICIALES, ...limpiosHab.map((h) => ({ nombre: h.supermercado, logoDataUrl: null }))]);
+        state.habituales = limpiosHab;
+      } else {
+        const mapaSupers = new Map();
+        for (const s of normalizarListaSupermercados([...state.supermercados, ...supersEntrantes, ...limpiosHab.map((h) => ({ nombre: h.supermercado, logoDataUrl: null }))])) {
+          mapaSupers.set(s.nombre.toLowerCase(), s);
+        }
+        state.supermercados = Array.from(mapaSupers.values());
+
+        const mapaHab = new Map();
+        for (const h of state.habituales) {
+          mapaHab.set(String(h.nombre || '').trim().toLowerCase(), { ...h });
+        }
+        for (const h of limpiosHab) {
+          const clave = h.nombre.toLowerCase();
+          if (mapaHab.has(clave)) {
+            const actual = mapaHab.get(clave);
+            mapaHab.set(clave, {
+              ...actual,
+              supermercado: h.supermercado || actual.supermercado,
+              categoria: h.categoria || actual.categoria,
+              pasillo: h.pasillo !== null ? h.pasillo : actual.pasillo,
+              precio: h.precio !== null ? h.precio : actual.precio,
+              fotoDataUrl: h.fotoDataUrl || actual.fotoDataUrl || null
+            });
+          } else {
+            mapaHab.set(clave, h);
+          }
+        }
+        state.habituales = Array.from(mapaHab.values());
+      }
+
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      if (!state.supermercados.some((s) => s.nombre.toLowerCase() === state.supermercadoSeleccionado.toLowerCase())) {
+        state.supermercadoSeleccionado = defaultSuper;
+      }
+      if (state.filtroSupermercado !== 'Todos' && !state.supermercados.some((s) => s.nombre.toLowerCase() === state.filtroSupermercado.toLowerCase())) {
+        state.filtroSupermercado = 'Todos';
+      }
+
+      persistirTodo();
+      renderHabituales();
+      renderPestanaCrearNuevo();
+      renderFiltrosSupermercadoPrincipal();
+      renderListaPrincipal();
+      mostrarToast(modo === 'reemplazar' ? 'Catálogo reemplazado' : 'Catálogo fusionado');
+    }
+
+    // =========================================================================
+    // GESTOR DE LISTAS COMPARTIDAS GUARDADAS EN ESTE DISPOSITIVO
+    // =========================================================================
+    function guardarListaCompartidaEnHistorial(salaId, nombreOficial, esCreador = null) {
+      const idLimpio = String(salaId || '').trim();
+      if (!idLimpio) return;
+      const nombreLimpio = String(nombreOficial || '').trim() || 'Lista compartida';
+      const ahora = Date.now();
+      const lista = Array.isArray(state.listasCompartidasGuardadas) ? [...state.listasCompartidasGuardadas] : [];
+      const idx = lista.findIndex((item) => String(item.id) === idLimpio);
+
+      if (idx >= 0) {
+        lista[idx] = {
+          ...lista[idx],
+          id: idLimpio,
+          nombre: nombreLimpio,
+          esCreador: typeof esCreador === 'boolean' ? esCreador : Boolean(lista[idx].esCreador),
+          ultimoUso: ahora
+        };
+      } else {
+        lista.unshift({
+          id: idLimpio,
+          nombre: nombreLimpio,
+          esCreador: Boolean(esCreador),
+          ultimoUso: ahora
+        });
+      }
+
+      lista.sort((a, b) => (Number(b.ultimoUso) || 0) - (Number(a.ultimoUso) || 0));
+      state.listasCompartidasGuardadas = lista;
+      guardarJsonLocalStorage(STORAGE_KEYS.LISTAS_COMPARTIDAS, state.listasCompartidasGuardadas);
+      actualizarContadorListasCompartidas();
+    }
+
+    function quitarListaCompartidaDeHistorial(salaId) {
+      const idLimpio = String(salaId || '').trim();
+      state.listasCompartidasGuardadas = (state.listasCompartidasGuardadas || []).filter((item) => String(item.id) !== idLimpio);
+      guardarJsonLocalStorage(STORAGE_KEYS.LISTAS_COMPARTIDAS, state.listasCompartidasGuardadas);
+      actualizarContadorListasCompartidas();
+
+      if (state.salaCompartidaId === idLimpio && typeof window.salirDeSalaCompartida === 'function') {
+        window.salirDeSalaCompartida(true);
+      }
+      renderizarCuerpoGestorListasCompartidas();
+      mostrarToast('Lista quitada de este dispositivo');
+    }
+
+    function actualizarContadorListasCompartidas() {
+      const badge = document.getElementById('btn-shared-lists-count');
+      if (badge) badge.textContent = String((state.listasCompartidasGuardadas || []).length);
+    }
+
+    function formatearFechaCortaSala(ts) {
+      const num = Number(ts);
+      if (!Number.isFinite(num) || num <= 0) return '';
+      try {
+        return new Date(num).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function renderizarCuerpoGestorListasCompartidas() {
+      const cont = document.getElementById('gestor-listas-cuerpo');
+      if (!cont) return;
+
+      const listas = state.listasCompartidasGuardadas || [];
+      if (listas.length === 0) {
+        cont.innerHTML = `
+          <div class="rounded-xl bg-[#121212] border border-[#262626] p-4 text-center flex flex-col gap-1.5">
+            <p class="text-xs font-semibold text-[#E0E0E0]">No tienes listas compartidas guardadas</p>
+            <p class="text-[11px] text-[#9E9E9E] leading-relaxed">Crea una con nombre propio o abre un enlace compartido para que aparezca aquí y puedas entrar cuando quieras.</p>
+          </div>
+        `;
+        return;
+      }
+
+      cont.innerHTML = listas.map((sala) => {
+        const esActual = state.salaCompartidaId === sala.id;
+        const fechaTxt = formatearFechaCortaSala(sala.ultimoUso);
+        const rolTxt = sala.esCreador ? 'Creada por ti' : 'Compartida contigo';
+        const cardCls = esActual ? 'bg-[#132233] border-[#90CAF9]/60' : 'bg-[#121212] border-[#2A2A2A]';
+
+        return `
+          <div class="rounded-2xl ${cardCls} border p-3 flex flex-col gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-sm font-bold text-[#F2F2F2] break-words">${escapeHtml(sala.nombre)}</span>
+                  ${esActual ? `<span class="px-2 py-0.5 rounded-full bg-[#A5D6A7]/20 text-[#A5D6A7] border border-[#A5D6A7]/40 text-[10px] font-bold">Activa ahora</span>` : ''}
+                </div>
+                <p class="text-[11px] text-[#9E9E9E] mt-0.5">${rolTxt}${fechaTxt ? ` · ${fechaTxt}` : ''}</p>
+              </div>
+              <button type="button" onclick="quitarListaCompartidaDeHistorial('${escapeJsAttr(sala.id)}')" title="Quitar de mi lista de salas" aria-label="Quitar ${escapeHtml(sala.nombre)}" class="p-1.5 rounded-lg text-[#9E9E9E] hover:text-[#FF8A80] hover:bg-[#FF8A80]/10 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="abrirListaGuardadaDesdeGestor('${escapeJsAttr(sala.id)}')" class="py-2 px-3 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs hover:brightness-105 active:scale-[0.98] transition">${esActual ? 'Ver enlace de la lista' : 'Abrir lista'}</button>
+              <button type="button" onclick="window.enviarSalaPorWhatsApp('${escapeJsAttr(sala.id)}', '${escapeJsAttr(sala.nombre)}')" class="py-2 px-3 rounded-xl bg-[#1E2A22] text-[#A5D6A7] border border-[#A5D6A7]/35 font-bold text-xs hover:bg-[#25352A] active:scale-[0.98] transition">WhatsApp</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function abrirListaGuardadaDesdeGestor(salaId) {
+      cerrarModal();
+      if (typeof window.abrirSalaGuardadaPorId === 'function') window.abrirSalaGuardadaPorId(salaId);
+    }
+
+    function abrirModalCrearListaConNombre() {
+      state.nombreSalaPendienteCrear = '';
+      abrirModal({
+        titulo: 'Nueva lista compartida',
+        cuerpoHtml: `
+          <div class="flex flex-col gap-3">
+            <p class="text-xs text-[#C8C8C8] leading-relaxed">Ponle un nombre a esta lista compartida (por ejemplo: <strong class="text-[#F2F2F2]">Compra semanal</strong> o <strong class="text-[#F2F2F2]">Comidas Navidad</strong>). Ese mismo nombre aparecerá tanto a ti como a las personas con quienes compartas el enlace.</p>
+            <div>
+              <label for="input-nombre-nueva-sala" class="block text-xs text-[#B8B8B8] mb-1">Nombre de la lista</label>
+              <input id="input-nombre-nueva-sala" type="text" maxlength="60" oninput="state.nombreSalaPendienteCrear = this.value" onkeydown="if(event.key==='Enter'){ event.preventDefault(); confirmarCreacionSalaConNombre(); }" placeholder="Ej. Compra semanal o Cena Navidad" class="w-full rounded-xl bg-[#121212] border border-[#333333] focus:border-[#90CAF9] outline-none px-3 py-2.5 text-sm text-[#F2F2F2]" />
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" onclick="rellenarNombreSalaSugerido('Compra semanal')" class="px-2.5 py-1.5 rounded-full bg-[#121212] border border-[#2E2E2E] hover:border-[#90CAF9]/50 text-[11px] text-[#D0D0D0] transition">Compra semanal</button>
+              <button type="button" onclick="rellenarNombreSalaSugerido('Comidas Navidad')" class="px-2.5 py-1.5 rounded-full bg-[#121212] border border-[#2E2E2E] hover:border-[#90CAF9]/50 text-[11px] text-[#D0D0D0] transition">Comidas Navidad</button>
+              <button type="button" onclick="rellenarNombreSalaSugerido('Cena Nochebuena')" class="px-2.5 py-1.5 rounded-full bg-[#121212] border border-[#2E2E2E] hover:border-[#90CAF9]/50 text-[11px] text-[#D0D0D0] transition">Cena Nochebuena</button>
+            </div>
+          </div>
+        `,
+        botonesHtml: `
+          <button type="button" onclick="cerrarModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#B8B8B8] hover:text-white transition">Cancelar</button>
+          <button type="button" onclick="confirmarCreacionSalaConNombre()" class="px-4 py-2 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs hover:brightness-105 transition">Crear lista</button>
+        `
+      });
+      setTimeout(() => {
+        const inp = document.getElementById('input-nombre-nueva-sala');
+        if (inp) inp.focus();
+      }, 60);
+    }
+
+    function rellenarNombreSalaSugerido(nombreSugerido) {
+      state.nombreSalaPendienteCrear = nombreSugerido;
+      const inp = document.getElementById('input-nombre-nueva-sala');
+      if (inp) { inp.value = nombreSugerido; inp.focus(); }
+    }
+
+    function confirmarCreacionSalaConNombre() {
+      const inp = document.getElementById('input-nombre-nueva-sala');
+      const nombreElegido = (inp ? inp.value : state.nombreSalaPendienteCrear || '').trim();
+      if (!nombreElegido) {
+        mostrarToast('Ponle un nombre a la lista');
+        if (inp) inp.focus();
+        return;
+      }
+      cerrarModal();
+      if (typeof window.crearSalaCompartidaConNombre === 'function') window.crearSalaCompartidaConNombre(nombreElegido);
+    }
+
+    function abrirGestorListasCompartidas() {
+      abrirModal({
+        titulo: 'Listas compartidas',
+        cuerpoHtml: `
+          <div class="flex flex-col gap-3">
+            <p class="text-xs text-[#B8B8B8] leading-relaxed">Aquí se guardan tus listas compartidas (creadas por ti o abiertas desde un enlace) para entrar rápido o volver a enviarlas por WhatsApp.</p>
+            <div id="gestor-listas-cuerpo" class="flex flex-col gap-2 max-h-72 overflow-y-auto pr-0.5"></div>
+            <button type="button" onclick="abrirModalCrearListaConNombre()" class="w-full py-2.5 px-4 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs flex items-center justify-center gap-1.5 hover:brightness-105 active:scale-[0.99] transition">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+              <span>Crear nueva lista compartida</span>
+            </button>
+          </div>
+        `,
+        botonesHtml: `
+          ${state.salaCompartidaId ? `<button type="button" onclick="window.salirDeSalaCompartida()" class="px-3 py-2 rounded-xl text-xs font-semibold text-[#FF8A80] hover:bg-[#FF8A80]/10 transition">Volver a individual</button>` : ''}
+          <button type="button" onclick="cerrarModal()" class="px-4 py-2 rounded-xl bg-[#242424] text-[#F2F2F2] font-semibold text-xs hover:bg-[#2E2E2E] transition">Cerrar</button>
+        `
+      });
+      renderizarCuerpoGestorListasCompartidas();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        configurarPWAEnlaceYManifest();
+        inicializarDatosSiVacio();
+        renderDrawerHeader();
+        cambiarPestana(state.tabActiva);
+        renderFiltrosSupermercadoPrincipal();
+        actualizarContadorListasCompartidas();
+        renderListaPrincipal();
+      } catch (err) {
+        console.error('Error al iniciar A comprar:', err);
+      }
+    });
+  </script>
+
+  <!-- SINCRONIZACIÓN EN TIEMPO REAL CON FIREBASE FIRESTORE -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAun__V5BQA9Lqs4-oKLCHoqZ0oQyVS-HM",
+      authDomain: "a-comprar-4a6a6.firebaseapp.com",
+      projectId: "a-comprar-4a6a6",
+      storageBucket: "a-comprar-4a6a6.firebasestorage.app",
+      messagingSenderId: "635741935594",
+      appId: "1:635741935594:web:daa68a78212b463ffb8493"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    let unsubscribeSala = null;
+
+    function generarCodigoSala(longitud = 18) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      let id = '';
+      const arr = new Uint32Array(longitud);
+      crypto.getRandomValues(arr);
+      for (let i = 0; i < longitud; i++) {
+        id += chars[arr[i] % chars.length];
+      }
+      return id;
+    }
+
+    function obtenerUrlSala(salaId) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('sala', salaId);
+      return url.toString();
+    }
+
+    function actualizarUrlSalaEnBarra(salaId) {
+      try {
+        const url = new URL(window.location.href);
+        if (salaId) url.searchParams.set('sala', salaId);
+        else url.searchParams.delete('sala');
+        window.history.replaceState({}, '', url.toString());
+      } catch (_) {}
+    }
+
+    function obtenerNombreOficialSala(salaId, fallback = '') {
+      if (fallback && String(fallback).trim()) return String(fallback).trim();
+      const guardada = (state.listasCompartidasGuardadas || []).find((s) => String(s.id) === String(salaId));
+      if (guardada && String(guardada.nombre || '').trim()) return String(guardada.nombre).trim();
+      return 'Lista compartida';
+    }
+
+    function actualizarBotonSalaUI() {
+      const lbl = document.getElementById('btn-shared-room-label');
+      const btn = document.getElementById('btn-shared-room');
+      const dot = document.getElementById('btn-shared-room-dot');
+      if (!lbl || !btn) return;
+
+      if (state.salaCompartidaId) {
+        const nombreCorto = state.salaCompartidaNombre || obtenerNombreOficialSala(state.salaCompartidaId);
+        lbl.textContent = 'Compartiendo: ' + nombreCorto;
+        btn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#003258] bg-[#A5D6A7] hover:brightness-105 active:scale-[0.99] transition inline-flex items-center gap-1.5 text-left leading-snug';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#004D25] animate-pulse shrink-0';
+      } else {
+        lbl.textContent = 'Compartir lista';
+        btn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#90CAF9] bg-[#1A2430] border border-[#90CAF9]/35 hover:bg-[#223040] active:scale-[0.99] transition inline-flex items-center gap-1.5 text-left leading-snug';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#90CAF9] shrink-0';
+      }
+      actualizarContadorListasCompartidas();
+    }
+
+    function serializarProductosParaNube(lista) {
+      const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+      return (Array.isArray(lista) ? lista : []).map((p, idx) => ({
+        id: Number(p.id) || (Date.now() + idx),
+        nombre: String(p.nombre || '').trim(),
+        cantidad: Math.max(1, Number(p.cantidad) || 1),
+        supermercado: String(p.supermercado || defaultSuper).trim() || defaultSuper,
+        categoria: String(p.categoria || 'Comida').trim() || 'Comida',
+        pasillo: normalizarPasillo(p.pasillo),
+        precio: normalizarPrecio(p.precio),
+        comprado: Boolean(p.comprado)
+      }));
+    }
+
+    window.sincronizarListaHaciaSala = async function sincronizarListaHaciaSala() {
+      if (!state.salaCompartidaId) return;
+      try {
+        const ref = doc(db, 'listasCompartidas', state.salaCompartidaId);
+        const payload = {
+          productos: serializarProductosParaNube(state.productos),
+          actualizadoEn: serverTimestamp()
+        };
+        if (state.salaCompartidaNombre) payload.nombre = state.salaCompartidaNombre;
+        await setDoc(ref, payload, { merge: true });
+      } catch (err) {
+        console.warn('Error sincronizando lista hacia Firestore:', err);
+      }
+    };
+
+    function escucharSalaEnTiempoReal(salaId) {
+      if (unsubscribeSala) {
+        unsubscribeSala();
+        unsubscribeSala = null;
+      }
+
+      const ref = doc(db, 'listasCompartidas', salaId);
+      unsubscribeSala = onSnapshot(ref, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+
+        const nombreRemoto = String(data.nombre || '').trim();
+        const nombreFijo = nombreRemoto || obtenerNombreOficialSala(salaId, state.salaCompartidaNombre);
+        state.salaCompartidaNombre = nombreFijo;
+        guardarListaCompartidaEnHistorial(salaId, nombreFijo);
+        actualizarBotonSalaUI();
+
+        if (!Array.isArray(data.productos)) return;
+
+        const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+        const entrantes = data.productos.map((p, idx) => {
+          const habMatch = state.habituales.find(
+            (h) => String(h.nombre || '').trim().toLowerCase() === String(p.nombre || '').trim().toLowerCase()
+          );
+          return {
+            id: Number(p.id) || (Date.now() + idx),
+            nombre: String(p.nombre || '').trim(),
+            cantidad: Math.max(1, Number(p.cantidad) || 1),
+            supermercado: String(p.supermercado || defaultSuper).trim() || defaultSuper,
+            categoria: String(p.categoria || 'Comida').trim() || 'Comida',
+            pasillo: normalizarPasillo(p.pasillo),
+            precio: normalizarPrecio(p.precio),
+            comprado: Boolean(p.comprado),
+            fotoDataUrl: habMatch?.fotoDataUrl || null
+          };
+        });
+
+        for (const p of entrantes) {
+          asegurarSupermercadoExiste(p.supermercado);
+        }
+
+        state._aplicandoRemoto = true;
+        state.productos = entrantes;
+        guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+        state._aplicandoRemoto = false;
+
+        renderFiltrosSupermercadoPrincipal();
+        renderHabituales();
+        renderListaPrincipal();
+      }, (err) => {
+        console.warn('Error escuchando sala en tiempo real:', err);
+      });
+    }
+
+    async function unirASalaCompartida(salaId, crearSiNoExiste = false, nombreCreador = '', esCreador = null) {
+      const limpia = String(salaId || '').trim();
+      if (!limpia) return false;
+
+      const ref = doc(db, 'listasCompartidas', limpia);
+      const snap = await getDoc(ref);
+      let nombreOficial = obtenerNombreOficialSala(limpia, nombreCreador);
+
+      if (!snap.exists()) {
+        if (!crearSiNoExiste) {
+          mostrarToast('Esa sala compartida no existe o caducó');
+          return false;
+        }
+        nombreOficial = String(nombreCreador || '').trim() || 'Lista compartida';
+        await setDoc(ref, {
+          nombre: nombreOficial,
+          productos: serializarProductosParaNube(state.productos),
+          creadoEn: serverTimestamp(),
+          actualizadoEn: serverTimestamp()
+        });
+      } else {
+        const dataExistente = snap.data() || {};
+        if (String(dataExistente.nombre || '').trim()) {
+          nombreOficial = String(dataExistente.nombre).trim();
+        } else if (nombreCreador && String(nombreCreador).trim()) {
+          nombreOficial = String(nombreCreador).trim();
+          await setDoc(ref, { nombre: nombreOficial }, { merge: true });
+        }
+      }
+
+      state.salaCompartidaId = limpia;
+      state.salaCompartidaNombre = nombreOficial;
+      guardarListaCompartidaEnHistorial(limpia, nombreOficial, esCreador);
+      actualizarUrlSalaEnBarra(limpia);
+      actualizarBotonSalaUI();
+      escucharSalaEnTiempoReal(limpia);
+      return true;
+    }
+
+    window.salirDeSalaCompartida = function salirDeSalaCompartida(silencioso = false) {
+      if (unsubscribeSala) {
+        unsubscribeSala();
+        unsubscribeSala = null;
+      }
+      state.salaCompartidaId = null;
+      state.salaCompartidaNombre = '';
+      actualizarUrlSalaEnBarra(null);
+      actualizarBotonSalaUI();
+      if (!silencioso) {
+        cerrarModal();
+        mostrarToast('Has vuelto a tu lista individual');
+      }
+    };
+
+    window.copiarEnlaceSala = async function copiarEnlaceSala(salaId) {
+      const enlace = obtenerUrlSala(salaId);
+      const inp = document.getElementById('input-enlace-sala');
+      if (inp) {
+        inp.focus();
+        inp.select();
+        try {
+          if (document.execCommand('copy')) {
+            mostrarToast('Enlace copiado');
+            return;
+          }
+        } catch (_) {}
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(enlace);
+          mostrarToast('Enlace copiado');
+          return;
+        }
+      } catch (_) {}
+      mostrarToast('Selecciona y copia el enlace del recuadro');
+    };
+
+    window.enviarSalaPorWhatsApp = function enviarSalaPorWhatsApp(salaId, nombreSala = '') {
+      const enlace = obtenerUrlSala(salaId);
+      const nombreVisible = obtenerNombreOficialSala(salaId, nombreSala);
+      const texto = encodeURIComponent(`Únete a mi lista de la compra «${nombreVisible}»: ` + enlace);
+      window.open('https://wa.me/?text=' + texto, '_blank', 'noopener,noreferrer');
+    };
+
+    function abrirModalSalaCompartida(salaId, nombreSala = '') {
+      const enlace = obtenerUrlSala(salaId);
+      const nombreVisible = obtenerNombreOficialSala(salaId, nombreSala || state.salaCompartidaNombre);
+      guardarListaCompartidaEnHistorial(salaId, nombreVisible);
+
+      abrirModal({
+        titulo: nombreVisible,
+        cuerpoHtml: `
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-[#A5D6A7]/15 text-[#A5D6A7] border border-[#A5D6A7]/35 text-[11px] font-bold">
+                Lista en vivo compartida
+              </span>
+            </div>
+            <p class="text-xs text-[#C8C8C8] leading-relaxed">
+              Comparte este enlace por WhatsApp. Quien lo abra entrará directamente a <strong class="text-[#F2F2F2]">${escapeHtml(nombreVisible)}</strong> y podrá editarla al instante (añadir, tachar o borrar). Tu catálogo personal sigue siendo privado en cada móvil.
+            </p>
+            <div>
+              <label class="block text-xs text-[#B8B8B8] mb-1">Enlace de la lista</label>
+              <input id="input-enlace-sala" type="text" readonly value="${escapeHtml(enlace)}" onclick="this.select()" class="w-full rounded-xl bg-[#121212] border border-[#333333] px-3 py-2 text-xs text-[#90CAF9] outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" onclick="copiarEnlaceSala('${escapeJsAttr(salaId)}')" class="py-2.5 px-3 rounded-xl bg-[#232C38] text-[#90CAF9] border border-[#90CAF9]/40 font-bold text-xs hover:bg-[#2B3746] transition">Copiar enlace</button>
+              <button type="button" onclick="enviarSalaPorWhatsApp('${escapeJsAttr(salaId)}', '${escapeJsAttr(nombreVisible)}')" class="py-2.5 px-3 rounded-xl bg-[#A5D6A7] text-[#082B12] font-bold text-xs hover:brightness-105 transition">Enviar por WhatsApp</button>
+            </div>
+          </div>
+        `,
+        botonesHtml: `
+          <button type="button" onclick="salirDeSalaCompartida()" class="px-3 py-2 rounded-xl text-xs font-semibold text-[#FF8A80] hover:bg-[#FF8A80]/10 transition">Salir de la sala</button>
+          <button type="button" onclick="cerrarModal()" class="px-4 py-2 rounded-xl bg-[#90CAF9] text-[#003258] font-bold text-xs">Listo</button>
+        `
+      });
+    }
+
+    window.crearSalaCompartidaConNombre = async function crearSalaCompartidaConNombre(nombreElegido) {
+      mostrarToast('Creando lista en vivo...');
+      try {
+        const nuevaSala = generarCodigoSala(18);
+        const ok = await unirASalaCompartida(nuevaSala, true, nombreElegido, true);
+        if (ok) {
+          abrirModalSalaCompartida(nuevaSala, nombreElegido);
+        } else {
+          mostrarToast('No se pudo conectar con Firebase');
+        }
+      } catch (err) {
+        console.error('Error creando sala compartida:', err);
+        mostrarToast('Revisa las reglas de Firestore en Firebase');
+      }
+    };
+
+    window.abrirSalaGuardadaPorId = async function abrirSalaGuardadaPorId(salaId) {
+      const limpia = String(salaId || '').trim();
+      if (!limpia) return;
+
+      if (state.salaCompartidaId === limpia) {
+        abrirModalSalaCompartida(limpia, state.salaCompartidaNombre);
+        return;
+      }
+
+      const nombreConocido = obtenerNombreOficialSala(limpia);
+      mostrarToast('Abriendo «' + nombreConocido + '»...');
+      try {
+        const ok = await unirASalaCompartida(limpia, false, nombreConocido, null);
+        if (ok) {
+          mostrarToast('Conectado a «' + (state.salaCompartidaNombre || nombreConocido) + '»');
+        }
+      } catch (err) {
+        console.warn('Error abriendo lista compartida guardada:', err);
+        mostrarToast('No se pudo abrir esa lista compartida');
+      }
+    };
+
+    window.gestionarSalaCompartida = async function gestionarSalaCompartida() {
+      if (state.salaCompartidaId) {
+        abrirModalSalaCompartida(state.salaCompartidaId, state.salaCompartidaNombre);
+        return;
+      }
+      abrirModalCrearListaConNombre();
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const salaParam = params.get('sala');
+        if (salaParam) {
+          unirASalaCompartida(salaParam, false, '', false).then((ok) => {
+            if (ok) {
+              mostrarToast('Conectado a «' + (state.salaCompartidaNombre || 'Lista en vivo') + '»');
+            }
+          }).catch((err) => {
+            console.warn('Error uniendo a sala:', err);
+          });
+        }
+      } catch (_) {}
+    });
+  </script>
+</body>
+</html>
