@@ -1,0 +1,15 @@
+{
+  "name": "A comprar",
+  "short_name": "A comprar",
+  "description": "Crea y comparte listas de la compra en tiempo real con tu familia mediante salas sincronizadas al instante.",
+  "start_url": "/a-comprar/",
+  "scope": "/a-comprar/",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "/a-comprar/logo.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
