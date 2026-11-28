@@ -8,7 +8,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="A comprar" />
   <meta name="application-name" content="A comprar" />
-  <meta name="description" content="Lista de la compra personal con tema OLED negro, habituales por categorías, gestión de supermercados y sincronización en vivo." />
+  <meta name="description" content="Lista de la compra compartida en tiempo real. Abre el enlace para consultar, añadir o tachar productos al instante." />
+  <meta property="og:title" content="A comprar · Lista compartida" />
+  <meta property="og:description" content="Lista de la compra compartida en tiempo real. Abre el enlace para consultar, añadir o tachar productos al instante." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://vtec93-creator.github.io/a-comprar/" />
+  <meta property="og:image" content="https://vtec93-creator.github.io/a-comprar/logo.jpeg" />
   <title>A comprar</title>
 
   <!-- Vinculaciones dinámicas de icono y manifest -->
@@ -2534,7 +2539,7 @@
     window.enviarSalaPorWhatsApp = function enviarSalaPorWhatsApp(salaId, nombreSala = '') {
       const enlace = obtenerUrlSala(salaId);
       const nombreVisible = obtenerNombreOficialSala(salaId, nombreSala);
-      const texto = encodeURIComponent(`Únete a mi lista de la compra «${nombreVisible}»: ` + enlace);
+      const texto = encodeURIComponent(`Aquí tienes la lista «${nombreVisible}» para ir añadiendo o tachando cosas al momento: ` + enlace);
       window.open('https://wa.me/?text=' + texto, '_blank', 'noopener,noreferrer');
     };
 
