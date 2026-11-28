@@ -19,7 +19,7 @@
   <!-- Vinculaciones dinámicas de icono y manifest -->
   <link id="dynamic-favicon" rel="icon" type="image/png" href="" />
   <link id="dynamic-apple-icon" rel="apple-touch-icon" href="" />
-  <link id="dynamic-manifest" rel="manifest" href="" />
+  <link id="dynamic-manifest" rel="manifest" href="/a-comprar/manifest.json" />
 
   <!-- Tipografía Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -725,38 +725,12 @@
         const headerBrandEl = document.getElementById('header-brand-icon');
         if (headerBrandEl) headerBrandEl.src = svgLogo192;
 
-        const [icon192, icon512] = await Promise.all([
-          generarIconoDataUrl(192),
-          generarIconoDataUrl(512)
-        ]);
-
+        const icon192 = await generarIconoDataUrl(192);
         const faviconEl = document.getElementById('dynamic-favicon');
         const appleIconEl = document.getElementById('dynamic-apple-icon');
         if (faviconEl && icon192) faviconEl.href = icon192;
         if (appleIconEl && icon192) appleIconEl.href = icon192;
         if (headerBrandEl && icon192) headerBrandEl.src = icon192;
-
-        const manifestObj = {
-          name: 'A comprar',
-          short_name: 'A comprar',
-          description: 'Lista de la compra personal con tema OLED negro, habituales y supermercados.',
-          start_url: './',
-          scope: './',
-          display: 'standalone',
-          orientation: 'portrait',
-          background_color: '#000000',
-          theme_color: '#000000',
-          icons: [
-            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
-          ]
-        };
-
-        const manifestLink = document.getElementById('dynamic-manifest');
-        if (manifestLink) {
-          const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-          manifestLink.href = URL.createObjectURL(blob);
-        }
       } catch (err) {
         console.warn('No se pudo configurar algún recurso PWA:', err);
       }
