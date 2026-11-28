@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.webapp.acomprar",
+      "sha256_cert_fingerprints": [
+        "1DEC0A194A0094C73726D4AACA45B34A0DB126DEA1EEE45C967542E494070766"
+      ]
+    }
+  }
+]
