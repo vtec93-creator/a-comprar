@@ -93,12 +93,11 @@
     /* Toast discreto inferior */
     @keyframes toastPop {
       0% { transform: translate(-50%, 16px); opacity: 0; }
-      15% { transform: translate(-50%, 0); opacity: 1; }
-      85% { transform: translate(-50%, 0); opacity: 1; }
-      100% { transform: translate(-50%, 10px); opacity: 0; }
+      12% { transform: translate(-50%, 0); opacity: 1; }
+      100% { transform: translate(-50%, 0); opacity: 1; }
     }
     .toast-anim {
-      animation: toastPop 2.1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+      animation: toastPop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
     }
   </style>
 </head>
@@ -411,7 +410,7 @@
   </div>
 
   <!-- TOAST DE NOTIFICACIÓN -->
-  <div id="toast-container" class="hidden fixed bottom-5 left-1/2 z-[60] pointer-events-none"></div>
+  <div id="toast-container" class="hidden fixed bottom-5 left-1/2 z-[60]"></div>
 
   <!-- INPUT OCULTO PARA CÁMARA / GALERÍA (CONVERTIDO A BASE64 OFFLINE) -->
   <input id="file-picker-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="onArchivoImagenSeleccionado(event)" />
@@ -470,6 +469,7 @@
       salaCompartidaNombre: '',
       listasCompartidasGuardadas: [],
       nombreSalaPendienteCrear: '',
+      historialDeshacer: null,
       _aplicandoRemoto: false
     };
 
@@ -582,6 +582,30 @@
       if (state.salaCompartidaId && !state._aplicandoRemoto && typeof window.sincronizarListaHaciaSala === 'function') {
         window.sincronizarListaHaciaSala();
       }
+    }
+
+    function registrarPuntoDeshacer(etiqueta = '') {
+      state.historialDeshacer = {
+        productos: JSON.parse(JSON.stringify(state.productos)),
+        habituales: JSON.parse(JSON.stringify(state.habituales)),
+        supermercados: JSON.parse(JSON.stringify(state.supermercados)),
+        etiqueta
+      };
+    }
+
+    function ejecutarDeshacer() {
+      const snap = state.historialDeshacer;
+      if (!snap) return;
+      state.historialDeshacer = null;
+      state.productos = snap.productos || [];
+      state.habituales = snap.habituales || [];
+      state.supermercados = snap.supermercados || [];
+      persistirTodo();
+      renderHabituales();
+      renderPestanaCrearNuevo();
+      renderFiltrosSupermercadoPrincipal();
+      renderListaPrincipal();
+      mostrarToast('Cambio deshecho', { permitirDeshacer: false });
     }
 
     function obtenerEmoticonoProducto(nombreProducto, categoria) {
@@ -752,20 +776,32 @@
     }
 
     let toastTimeout = null;
-    function mostrarToast(mensaje) {
+    function mostrarToast(mensaje, opciones = {}) {
       const container = document.getElementById('toast-container');
       if (!container) return;
       if (toastTimeout) clearTimeout(toastTimeout);
+
+      const permitirDeshacer = Boolean(opciones.permitirDeshacer && state.historialDeshacer);
+      const duracionMs = permitirDeshacer ? 4500 : 2150;
+
       container.innerHTML = `
-        <div class="toast-anim px-4 py-2 rounded-full bg-[#222B35] text-[#E3F2FD] border border-[#90CAF9]/40 text-xs font-semibold shadow-xl whitespace-nowrap">
-          ${escapeHtml(mensaje)}
+        <div class="toast-anim -translate-x-1/2 px-3.5 py-2 rounded-full bg-[#222B35] text-[#E3F2FD] border border-[#90CAF9]/40 text-xs font-semibold shadow-xl flex items-center gap-2.5 whitespace-nowrap">
+          <span>${escapeHtml(mensaje)}</span>
+          ${permitirDeshacer ? `
+            <button
+              type="button"
+              onclick="ejecutarDeshacer()"
+              class="px-2 py-0.5 rounded-full bg-[#90CAF9] text-[#003258] font-bold text-[11px] hover:brightness-105 active:scale-95 transition">
+              Deshacer
+            </button>
+          ` : ''}
         </div>
       `;
       container.classList.remove('hidden');
       toastTimeout = setTimeout(() => {
         container.classList.add('hidden');
         container.innerHTML = '';
-      }, 2150);
+      }, duracionMs);
     }
 
     function renderCategoriaIconoSvg(categoria, extraClass = 'w-3.5 h-3.5') {
@@ -1155,15 +1191,21 @@
 
     function abrirEditarHabitual(nombreHabitual) {
       const hab = state.habituales.find((h) => String(h.nombre || '').toLowerCase() === String(nombreHabitual || '').toLowerCase());
-      if (!hab) return;
-      state.editandoHabitualOriginalNombre = hab.nombre;
+      const prodEnLista = !hab
+        ? state.productos.find((p) => String(p.nombre || '').toLowerCase() === String(nombreHabitual || '').toLowerCase())
+        : null;
+
+      const fuente = hab || prodEnLista;
+      if (!fuente) return;
+
+      state.editandoHabitualOriginalNombre = fuente.nombre;
       state.editHabitualDraft = {
-        nombre: hab.nombre,
-        supermercado: hab.supermercado || (state.supermercados[0]?.nombre || 'Aldi'),
-        categoria: hab.categoria || 'Comida',
-        pasillo: normalizarPasillo(hab.pasillo),
-        precio: normalizarPrecio(hab.precio),
-        fotoDataUrl: hab.fotoDataUrl || null
+        nombre: fuente.nombre,
+        supermercado: fuente.supermercado || (state.supermercados[0]?.nombre || 'Aldi'),
+        categoria: fuente.categoria || 'Comida',
+        pasillo: normalizarPasillo(fuente.pasillo),
+        precio: normalizarPrecio(fuente.precio),
+        fotoDataUrl: fuente.fotoDataUrl || null
       };
       renderModalEditarHabitual();
     }
@@ -1248,6 +1290,62 @@
       renderModalEditarHabitual();
     }
 
+    function aplicarCambioCatalogoEnEstado(cambio, desdeRemoto = false) {
+      if (!cambio || !cambio.nombreOriginal) return;
+      const originalLower = String(cambio.nombreOriginal).trim().toLowerCase();
+      const nombreNuevo = String(cambio.nombre || cambio.nombreOriginal).trim();
+      if (!nombreNuevo) return;
+
+      const superNuevo = String(cambio.supermercado || (state.supermercados[0]?.nombre || 'Aldi')).trim() || (state.supermercados[0]?.nombre || 'Aldi');
+      const catNueva = CATEGORIAS_DISPONIBLES.includes(cambio.categoria) ? cambio.categoria : 'Comida';
+      const pasilloNuevo = normalizarPasillo(cambio.pasillo);
+      const precioNuevo = normalizarPrecio(cambio.precio);
+      const fotoNueva = typeof cambio.fotoDataUrl === 'string' && cambio.fotoDataUrl.startsWith('data:image/')
+        ? cambio.fotoDataUrl
+        : null;
+
+      asegurarSupermercadoExiste(superNuevo);
+
+      const idx = state.habituales.findIndex((h) => String(h.nombre || '').trim().toLowerCase() === originalLower);
+      if (idx >= 0) {
+        const previo = state.habituales[idx];
+        state.habituales[idx] = {
+          ...previo,
+          nombre: nombreNuevo,
+          supermercado: superNuevo,
+          categoria: catNueva,
+          pasillo: pasilloNuevo,
+          precio: precioNuevo,
+          fotoDataUrl: fotoNueva !== null ? fotoNueva : (desdeRemoto ? (previo.fotoDataUrl || null) : null)
+        };
+      } else {
+        state.habituales.unshift({
+          nombre: nombreNuevo,
+          supermercado: superNuevo,
+          categoria: catNueva,
+          pasillo: pasilloNuevo,
+          precio: precioNuevo,
+          fotoDataUrl: fotoNueva,
+          vecesUsado: 1
+        });
+      }
+
+      state.productos.forEach((p) => {
+        if (String(p.nombre || '').trim().toLowerCase() === originalLower) {
+          p.nombre = nombreNuevo;
+          p.supermercado = superNuevo;
+          p.categoria = catNueva;
+          p.pasillo = pasilloNuevo;
+          p.precio = precioNuevo;
+          if (fotoNueva !== null) {
+            p.fotoDataUrl = fotoNueva;
+          } else if (!desdeRemoto) {
+            p.fotoDataUrl = null;
+          }
+        }
+      });
+    }
+
     function guardarEdicionHabitual() {
       if (!state.editHabitualDraft || !state.editandoHabitualOriginalNombre) return;
       const inp = document.getElementById('input-edit-hab-nombre');
@@ -1261,37 +1359,29 @@
       const inpPrecio = document.getElementById('input-edit-hab-precio');
       const precioEditado = normalizarPrecio(inpPrecio ? inpPrecio.value : state.editHabitualDraft.precio);
 
-      const originalLower = state.editandoHabitualOriginalNombre.toLowerCase();
-      const idx = state.habituales.findIndex((h) => String(h.nombre || '').toLowerCase() === originalLower);
-      if (idx >= 0) {
-        const previo = state.habituales[idx];
-        state.habituales[idx] = {
-          ...previo,
-          nombre: limpio,
-          supermercado: state.editHabitualDraft.supermercado || (state.supermercados[0]?.nombre || 'Aldi'),
-          categoria: state.editHabitualDraft.categoria || 'Comida',
-          pasillo: pasilloEditado,
-          precio: precioEditado,
-          fotoDataUrl: state.editHabitualDraft.fotoDataUrl || null
-        };
-      }
+      const cambioCatalogo = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        nombreOriginal: state.editandoHabitualOriginalNombre,
+        nombre: limpio,
+        supermercado: state.editHabitualDraft.supermercado || (state.supermercados[0]?.nombre || 'Aldi'),
+        categoria: state.editHabitualDraft.categoria || 'Comida',
+        pasillo: pasilloEditado,
+        precio: precioEditado,
+        fotoDataUrl: state.editHabitualDraft.fotoDataUrl || null
+      };
 
-      state.productos.forEach((p) => {
-        if (!p.comprado && String(p.nombre || '').trim().toLowerCase() === originalLower) {
-          p.nombre = limpio;
-          p.supermercado = state.editHabitualDraft.supermercado || p.supermercado;
-          p.categoria = state.editHabitualDraft.categoria || p.categoria;
-          p.pasillo = pasilloEditado;
-          p.precio = precioEditado;
-          p.fotoDataUrl = state.editHabitualDraft.fotoDataUrl || null;
-        }
-      });
+      aplicarCambioCatalogoEnEstado(cambioCatalogo, false);
 
       persistirTodo();
+      if (state.salaCompartidaId && typeof window.sincronizarCambioCatalogoEnSala === 'function') {
+        window.sincronizarCambioCatalogoEnSala(cambioCatalogo);
+      }
+
       state.editandoHabitualOriginalNombre = null;
       state.editHabitualDraft = null;
       cerrarModal();
       renderHabituales();
+      renderFiltrosSupermercadoPrincipal();
       renderListaPrincipal();
       mostrarToast('Producto actualizado');
     }
@@ -1629,7 +1719,14 @@
         : '';
 
       return `
-        <div class="rounded-2xl ${cardBg} border border-[#282828] px-2 py-2 flex items-center gap-2 transition">
+        <div
+          onpointerdown="iniciarPulsacionLargaHabitual(event, '${escapeJsAttr(prod.nombre)}')"
+          onpointerup="cancelarPulsacionLargaHabitual()"
+          onpointerleave="cancelarPulsacionLargaHabitual()"
+          onpointercancel="cancelarPulsacionLargaHabitual()"
+          oncontextmenu="event.preventDefault(); abrirEditarHabitual('${escapeJsAttr(prod.nombre)}');"
+          title="Mantén pulsado para editar"
+          class="rounded-2xl ${cardBg} border border-[#282828] px-2 py-2 flex items-center gap-2 select-none transition">
           <button type="button" onclick="toggleComprado(${prod.id})" aria-label="${prod.comprado ? 'Desmarcar comprado' : 'Marcar comprado'}" class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition active:scale-90">
             ${prod.comprado
               ? `<span class="w-5 h-5 rounded-md bg-[#90CAF9] text-[#003258] flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></span>`
@@ -1732,18 +1829,23 @@
     function toggleComprado(idProducto) {
       const prod = state.productos.find((p) => p.id === idProducto);
       if (!prod) return;
+      registrarPuntoDeshacer('toggleComprado');
       prod.comprado = !prod.comprado;
       persistirTodo();
       renderHabituales();
       renderListaPrincipal();
+      mostrarToast(prod.comprado ? `Marcado: ${prod.nombre}` : `Desmarcado: ${prod.nombre}`, { permitirDeshacer: true });
     }
 
     function eliminarProducto(idProducto) {
+      const prod = state.productos.find((p) => p.id === idProducto);
+      if (!prod) return;
+      registrarPuntoDeshacer('eliminarProducto');
       state.productos = state.productos.filter((p) => p.id !== idProducto);
       persistirTodo();
       renderHabituales();
       renderListaPrincipal();
-      mostrarToast('Producto eliminado');
+      mostrarToast(`Eliminado: ${prod.nombre}`, { permitirDeshacer: true });
     }
 
     function limpiarComprados() {
@@ -1769,11 +1871,12 @@
     }
 
     function confirmarLimpiarComprados() {
+      registrarPuntoDeshacer('limpiarComprados');
       state.productos = state.productos.filter((p) => !p.comprado);
       persistirTodo();
       cerrarModal();
       renderListaPrincipal();
-      mostrarToast('Productos tachados eliminados');
+      mostrarToast('Productos tachados eliminados', { permitirDeshacer: true });
     }
 
     function abrirSelectorImagen(destino) {
@@ -2297,6 +2400,7 @@
     const db = getFirestore(app);
 
     let unsubscribeSala = null;
+    const cambiosCatalogoAplicadosIds = new Set();
 
     function generarCodigoSala(longitud = 18) {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -2379,6 +2483,28 @@
       }
     };
 
+    window.sincronizarCambioCatalogoEnSala = async function sincronizarCambioCatalogoEnSala(cambio) {
+      if (!state.salaCompartidaId || !cambio) return;
+      if (cambio.id) cambiosCatalogoAplicadosIds.add(cambio.id);
+      try {
+        const ref = doc(db, 'listasCompartidas', state.salaCompartidaId);
+        await setDoc(ref, {
+          ultimoCambioCatalogo: {
+            id: cambio.id || `${Date.now()}`,
+            nombreOriginal: cambio.nombreOriginal,
+            nombre: cambio.nombre,
+            supermercado: cambio.supermercado,
+            categoria: cambio.categoria,
+            pasillo: normalizarPasillo(cambio.pasillo),
+            precio: normalizarPrecio(cambio.precio)
+          },
+          actualizadoEn: serverTimestamp()
+        }, { merge: true });
+      } catch (err) {
+        console.warn('Error sincronizando cambio de catálogo hacia Firestore:', err);
+      }
+    };
+
     function escucharSalaEnTiempoReal(salaId) {
       if (unsubscribeSala) {
         unsubscribeSala();
@@ -2396,33 +2522,42 @@
         guardarListaCompartidaEnHistorial(salaId, nombreFijo);
         actualizarBotonSalaUI();
 
-        if (!Array.isArray(data.productos)) return;
+        state._aplicandoRemoto = true;
 
-        const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
-        const entrantes = data.productos.map((p, idx) => {
-          const habMatch = state.habituales.find(
-            (h) => String(h.nombre || '').trim().toLowerCase() === String(p.nombre || '').trim().toLowerCase()
-          );
-          return {
-            id: Number(p.id) || (Date.now() + idx),
-            nombre: String(p.nombre || '').trim(),
-            cantidad: Math.max(1, Number(p.cantidad) || 1),
-            supermercado: String(p.supermercado || defaultSuper).trim() || defaultSuper,
-            categoria: String(p.categoria || 'Comida').trim() || 'Comida',
-            pasillo: normalizarPasillo(p.pasillo),
-            precio: normalizarPrecio(p.precio),
-            comprado: Boolean(p.comprado),
-            fotoDataUrl: habMatch?.fotoDataUrl || null
-          };
-        });
-
-        for (const p of entrantes) {
-          asegurarSupermercadoExiste(p.supermercado);
+        if (data.ultimoCambioCatalogo && data.ultimoCambioCatalogo.id && !cambiosCatalogoAplicadosIds.has(data.ultimoCambioCatalogo.id)) {
+          cambiosCatalogoAplicadosIds.add(data.ultimoCambioCatalogo.id);
+          aplicarCambioCatalogoEnEstado(data.ultimoCambioCatalogo, true);
+          guardarJsonLocalStorage(STORAGE_KEYS.HABITUALES, state.habituales);
+          guardarJsonLocalStorage(STORAGE_KEYS.SUPERMERCADOS, state.supermercados);
         }
 
-        state._aplicandoRemoto = true;
-        state.productos = entrantes;
-        guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+        if (Array.isArray(data.productos)) {
+          const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
+          const entrantes = data.productos.map((p, idx) => {
+            const habMatch = state.habituales.find(
+              (h) => String(h.nombre || '').trim().toLowerCase() === String(p.nombre || '').trim().toLowerCase()
+            );
+            return {
+              id: Number(p.id) || (Date.now() + idx),
+              nombre: String(p.nombre || '').trim(),
+              cantidad: Math.max(1, Number(p.cantidad) || 1),
+              supermercado: String(p.supermercado || defaultSuper).trim() || defaultSuper,
+              categoria: String(p.categoria || 'Comida').trim() || 'Comida',
+              pasillo: normalizarPasillo(p.pasillo),
+              precio: normalizarPrecio(p.precio),
+              comprado: Boolean(p.comprado),
+              fotoDataUrl: habMatch?.fotoDataUrl || null
+            };
+          });
+
+          for (const p of entrantes) {
+            asegurarSupermercadoExiste(p.supermercado);
+          }
+
+          state.productos = entrantes;
+          guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+        }
+
         state._aplicandoRemoto = false;
 
         renderFiltrosSupermercadoPrincipal();
