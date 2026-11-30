@@ -19,41 +19,272 @@
   <!-- Vinculaciones dinámicas de icono y manifest -->
   <link id="dynamic-favicon" rel="icon" type="image/png" href="" />
   <link id="dynamic-apple-icon" rel="apple-touch-icon" href="" />
-  <link id="dynamic-manifest" rel="manifest" href="/a-comprar/manifest.json" />
-
-  <!-- Tipografía Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-          },
-          colors: {
-            oled: '#000000',
-            surface0: '#0B0B0B',
-            surface1: '#121212',
-            surface2: '#181818',
-            surface3: '#222222',
-            accentBlue: '#90CAF9',
-            accentGreen: '#A5D6A7',
-            alertRed: '#FF8A80',
-            borderSubtle: '#282828',
-            borderMedium: '#333333',
-          }
-        }
-      }
-    };
-  </script>
+  <link id="dynamic-manifest" rel="manifest" href="./manifest.json" />
 
   <style>
+    
+    /* ESTILOS COMPLETOS INTEGRADOS PARA FUNCIONAR 100% SIN CONEXIÓN (INCLUIDO APK/WEBVIEW) */
+    *, ::before, ::after { box-sizing: border-box; border-width: 0; border-style: solid; border-color: #282828; }
+    body { margin: 0; line-height: 1.5; }
+    button, input { font-family: inherit; font-size: 100%; color: inherit; background: transparent; padding: 0; }
+    button { cursor: pointer; }
+    img, svg { display: block; max-width: 100%; }
+    h1, h2, p { margin: 0; }
+    .-translate-x-1\/2 { transform: translateX(-50%); }
+    .-translate-y-1\/2 { transform: translateY(-50%); }
+    .absolute { position: absolute; }
+    .active\:scale-90:active { transform: scale(0.9); }
+    .active\:scale-95:active { transform: scale(0.95); }
+    .active\:scale-\[0\.98\]:active { transform: scale(0.98); }
+    .active\:scale-\[0\.99\]:active { transform: scale(0.99); }
+    .antialiased { -webkit-font-smoothing: antialiased; }
+    .backdrop-blur { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+    .bg-\[\#000000\] { background-color: #000000; }
+    .bg-\[\#0A0A0A\]\/95 { background-color: rgba(10, 10, 10, 0.95); }
+    .bg-\[\#0B0B0B\] { background-color: #0B0B0B; }
+    .bg-\[\#0E0E0E\] { background-color: #0E0E0E; }
+    .bg-\[\#101010\] { background-color: #101010; }
+    .bg-\[\#121212\] { background-color: #121212; }
+    .bg-\[\#141414\] { background-color: #141414; }
+    .bg-\[\#161616\] { background-color: #161616; }
+    .bg-\[\#181818\] { background-color: #181818; }
+    .bg-\[\#1A2430\] { background-color: #1A2430; }
+    .bg-\[\#1A2E22\] { background-color: #1A2E22; }
+    .bg-\[\#1C1C1C\] { background-color: #1C1C1C; }
+    .bg-\[\#1C2530\] { background-color: #1C2530; }
+    .bg-\[\#1E2630\] { background-color: #1E2630; }
+    .bg-\[\#1E2A22\] { background-color: #1E2A22; }
+    .bg-\[\#202020\] { background-color: #202020; }
+    .bg-\[\#222222\] { background-color: #222222; }
+    .bg-\[\#222B35\] { background-color: #222B35; }
+    .bg-\[\#232C38\] { background-color: #232C38; }
+    .bg-\[\#242424\] { background-color: #242424; }
+    .bg-\[\#252525\] { background-color: #252525; }
+    .bg-\[\#2E7D32\]\/35 { background-color: rgba(46, 125, 50, 0.35); }
+    .bg-\[\#90CAF9\] { background-color: #90CAF9; }
+    .bg-\[\#A5D6A7\] { background-color: #A5D6A7; }
+    .bg-\[\#A5D6A7\]\/15 { background-color: rgba(165, 214, 167, 0.15); }
+    .bg-\[\#A5D6A7\]\/20 { background-color: rgba(165, 214, 167, 0.2); }
+    .bg-\[\#FF8A80\] { background-color: #FF8A80; }
+    .bg-\[\#FF8A80\]\/10 { background-color: rgba(255, 138, 128, 0.1); }
+    .bg-\[\#FF8A80\]\/20 { background-color: rgba(255, 138, 128, 0.2); }
+    .bg-black\/80 { background-color: rgba(0, 0, 0, 0.8); }
+    .bg-black\/85 { background-color: rgba(0, 0, 0, 0.85); }
+    .block { display: block; }
+    .border { border-width: 1px; }
+    .border-2 { border-width: 2px; }
+    .border-\[\#242424\] { border-color: #242424; }
+    .border-\[\#262626\] { border-color: #262626; }
+    .border-\[\#282828\] { border-color: #282828; }
+    .border-\[\#2A2A2A\] { border-color: #2A2A2A; }
+    .border-\[\#2B2B2B\] { border-color: #2B2B2B; }
+    .border-\[\#2C2C2C\] { border-color: #2C2C2C; }
+    .border-\[\#2E2E2E\] { border-color: #2E2E2E; }
+    .border-\[\#2F2F2F\] { border-color: #2F2F2F; }
+    .border-\[\#323232\] { border-color: #323232; }
+    .border-\[\#333333\] { border-color: #333333; }
+    .border-\[\#343434\] { border-color: #343434; }
+    .border-\[\#383838\] { border-color: #383838; }
+    .border-\[\#3A3A3A\] { border-color: #3A3A3A; }
+    .border-\[\#7A7A7A\] { border-color: #7A7A7A; }
+    .border-\[\#90CAF9\]\/30 { border-color: rgba(144, 202, 249, 0.3); }
+    .border-\[\#90CAF9\]\/35 { border-color: rgba(144, 202, 249, 0.35); }
+    .border-\[\#90CAF9\]\/40 { border-color: rgba(144, 202, 249, 0.4); }
+    .border-\[\#A5D6A7\]\/30 { border-color: rgba(165, 214, 167, 0.3); }
+    .border-\[\#A5D6A7\]\/35 { border-color: rgba(165, 214, 167, 0.35); }
+    .border-\[\#A5D6A7\]\/40 { border-color: rgba(165, 214, 167, 0.4); }
+    .border-\[\#FF8A80\]\/25 { border-color: rgba(255, 138, 128, 0.25); }
+    .border-\[\#FF8A80\]\/40 { border-color: rgba(255, 138, 128, 0.4); }
+    .border-b { border-bottom-width: 1px; }
+    .border-t { border-top-width: 1px; }
+    .border-white\/15 { border-color: rgba(255, 255, 255, 0.15); }
+    .bottom-0\.5 { bottom: 0.125rem; }
+    .bottom-5 { bottom: 1.25rem; }
+    .break-words { overflow-wrap: break-word; }
+    .cursor-pointer { cursor: pointer; }
+    .duration-200 { transition-duration: 200ms; }
+    .fixed { position: fixed; }
+    .flex { display: flex; }
+    .flex-1 { flex: 1 1 0%; }
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .focus\:border-\[\#90CAF9\]:focus { border-color: #90CAF9; }
+    .font-bold { font-weight: 700; }
+    .font-medium { font-weight: 500; }
+    .font-semibold { font-weight: 600; }
+    .gap-0\.5 { gap: 0.125rem; }
+    .gap-1 { gap: 0.25rem; }
+    .gap-1\.5 { gap: 0.375rem; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2\.5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .grid { display: grid; }
+    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .h-12 { height: 3.0rem; }
+    .h-2 { height: 0.5rem; }
+    .h-2\.5 { height: 0.625rem; }
+    .h-3\.5 { height: 0.875rem; }
+    .h-4 { height: 1.0rem; }
+    .h-4\.5 { height: 1.125rem; }
+    .h-5 { height: 1.25rem; }
+    .h-6 { height: 1.5rem; }
+    .h-8 { height: 2.0rem; }
+    .h-9 { height: 2.25rem; }
+    .h-full { height: 100%; }
+    .hidden { display: none; }
+    .hover\:bg-\[\#161E28\]:hover { background-color: #161E28; }
+    .hover\:bg-\[\#202A36\]:hover { background-color: #202A36; }
+    .hover\:bg-\[\#223040\]:hover { background-color: #223040; }
+    .hover\:bg-\[\#242424\]:hover { background-color: #242424; }
+    .hover\:bg-\[\#252525\]:hover { background-color: #252525; }
+    .hover\:bg-\[\#25303D\]:hover { background-color: #25303D; }
+    .hover\:bg-\[\#25352A\]:hover { background-color: #25352A; }
+    .hover\:bg-\[\#282828\]:hover { background-color: #282828; }
+    .hover\:bg-\[\#2B3746\]:hover { background-color: #2B3746; }
+    .hover\:bg-\[\#2E2E2E\]:hover { background-color: #2E2E2E; }
+    .hover\:bg-\[\#FF8A80\]\/10:hover { background-color: rgba(255, 138, 128, 0.1); }
+    .hover\:bg-\[\#FF8A80\]\/15:hover { background-color: rgba(255, 138, 128, 0.15); }
+    .hover\:bg-\[\#FF8A80\]\/20:hover { background-color: rgba(255, 138, 128, 0.2); }
+    .hover\:bg-\[\#FF8A80\]\/30:hover { background-color: rgba(255, 138, 128, 0.3); }
+    .hover\:border-\[\#3A3A3A\]:hover { border-color: #3A3A3A; }
+    .hover\:border-\[\#3F3F3F\]:hover { border-color: #3F3F3F; }
+    .hover\:border-\[\#90CAF9\]:hover { border-color: #90CAF9; }
+    .hover\:border-\[\#90CAF9\]\/50:hover { border-color: rgba(144, 202, 249, 0.5); }
+    .hover\:brightness-105:hover { filter: brightness(1.05); }
+    .hover\:text-\[\#90CAF9\]:hover { font-size: [#90CAF9; }
+    .hover\:text-\[\#FF8A80\]:hover { font-size: [#FF8A80; }
+    .hover\:text-white:hover { color: #ffffff; }
+    .inline-flex { display: inline-flex; }
+    .inset-0 { inset: 0px; }
+    .items-center { align-items: center; }
+    .items-end { align-items: flex-end; }
+    .items-start { align-items: flex-start; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .justify-end { justify-content: flex-end; }
+    .leading-none { line-height: 1; }
+    .leading-relaxed { line-height: 1.625; }
+    .leading-snug { line-height: 1.375; }
+    .leading-tight { line-height: 1.25; }
+    .left-1\/2 { left: 50%; }
+    .left-3 { left: 0.75rem; }
+    .max-h-48 { max-height: 12.0rem; }
+    .max-h-52 { max-height: 13.0rem; }
+    .max-h-72 { max-height: 18.0rem; }
+    .max-h-80 { max-height: 20.0rem; }
+    .max-h-\[88vh\] { max-height: 88vh; }
+    .max-w-2xl { max-width: 42rem; }
+    .max-w-md { max-width: 28rem; }
+    .mb-1 { margin-bottom: 0.25rem; }
+    .mb-1\.5 { margin-bottom: 0.375rem; }
+    .min-h-screen { min-height: 100vh; }
+    .min-w-0 { min-width: 0px; }
+    .mt-0\.5 { margin-top: 0.125rem; }
+    .mt-1 { margin-top: 0.25rem; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .object-contain { object-fit: contain; }
+    .object-cover { object-fit: cover; }
+    .outline-none { outline: 2px solid transparent; outline-offset: 2px; }
+    .overflow-hidden { overflow: hidden; }
+    .overflow-x-auto { overflow-x: auto; }
+    .overflow-y-auto { overflow-y: auto; }
+    .p-1 { padding: 0.25rem; }
+    .p-1\.5 { padding: 0.375rem; }
+    .p-3 { padding: 0.75rem; }
+    .p-4 { padding: 1.0rem; }
+    .pb-0\.5 { padding-bottom: 0.125rem; }
+    .pb-1 { padding-bottom: 0.25rem; }
+    .pb-24 { padding-bottom: 6.0rem; }
+    .pl-0\.5 { padding-left: 0.125rem; }
+    .pl-9 { padding-left: 2.25rem; }
+    .placeholder-\[\#7A7A7A\]::placeholder { color: #7A7A7A; }
+    .pointer-events-none { pointer-events: none; }
+    .pr-0\.5 { padding-right: 0.125rem; }
+    .pr-9 { padding-right: 2.25rem; }
+    .pt-1 { padding-top: 0.25rem; }
+    .pt-1\.5 { padding-top: 0.375rem; }
+    .pt-2 { padding-top: 0.5rem; }
+    .pt-3 { padding-top: 0.75rem; }
+    .px-0\.5 { padding-left: 0.125rem; padding-right: 0.125rem; }
+    .px-1\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
+    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+    .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+    .px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+    .px-4 { padding-left: 1.0rem; padding-right: 1.0rem; }
+    .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+    .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+    .py-14 { padding-top: 3.5rem; padding-bottom: 3.5rem; }
+    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+    .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+    .py-4 { padding-top: 1.0rem; padding-bottom: 1.0rem; }
+    .relative { position: relative; }
+    .right-0\.5 { right: 0.125rem; }
+    .right-2\.5 { right: 0.625rem; }
+    .rounded-2xl { border-radius: 1rem; }
+    .rounded-full { border-radius: 9999px; }
+    .rounded-lg { border-radius: 0.5rem; }
+    .rounded-md { border-radius: 0.375rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .select-none { user-select: none; }
+    .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0,0,0,0.65); }
+    .shadow-sm { box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); }
+    .shadow-xl { box-shadow: 0 20px 25px -5px rgba(0,0,0,0.4); }
+    .shrink-0 { flex-shrink: 0; }
+    @media (min-width: 640px) { .sm\:text-lg { font-size: 1.125rem; line-height: 1.75rem; } }
+    @media (min-width: 640px) { .sm\:text-xs { font-size: 0.75rem; line-height: 1rem; } }
+    .sticky { position: sticky; }
+    .text-\[\#003258\] { font-size: [#003258; }
+    .text-\[\#082B12\] { font-size: [#082B12; }
+    .text-\[\#3B0907\] { font-size: [#3B0907; }
+    .text-\[\#81C784\] { font-size: [#81C784; }
+    .text-\[\#888888\] { font-size: [#888888; }
+    .text-\[\#90CAF9\] { font-size: [#90CAF9; }
+    .text-\[\#9E9E9E\] { font-size: [#9E9E9E; }
+    .text-\[\#A5D6A7\] { font-size: [#A5D6A7; }
+    .text-\[\#A8A8A8\] { font-size: [#A8A8A8; }
+    .text-\[\#B8B8B8\] { font-size: [#B8B8B8; }
+    .text-\[\#C8C8C8\] { font-size: [#C8C8C8; }
+    .text-\[\#D0D0D0\] { font-size: [#D0D0D0; }
+    .text-\[\#E0E0E0\] { font-size: [#E0E0E0; }
+    .text-\[\#E3F2FD\] { font-size: [#E3F2FD; }
+    .text-\[\#F2F2F2\] { font-size: [#F2F2F2; }
+    .text-\[\#FF8A80\] { font-size: [#FF8A80; }
+    .text-\[10px\] { font-size: [10px; }
+    .text-\[11px\] { font-size: [11px; }
+    .text-base { font-size: 1rem; line-height: 1.5rem; }
+    .text-center { text-align: center; }
+    .text-left { text-align: left; }
+    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .text-xs { font-size: 0.75rem; line-height: 1rem; }
+    .top-0 { top: 0px; }
+    .top-1\/2 { top: 50%; }
+    .tracking-tight { letter-spacing: -0.025em; }
+    .transition { transition-property: color, background-color, border-color, transform, opacity, filter; transition-duration: 150ms; }
+    .transition-transform { transition-property: transform; transition-duration: 150ms; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .w-12 { width: 3.0rem; }
+    .w-2 { width: 0.5rem; }
+    .w-2\.5 { width: 0.625rem; }
+    .w-20 { width: 5.0rem; }
+    .w-24 { width: 6.0rem; }
+    .w-28 { width: 7.0rem; }
+    .w-3\.5 { width: 0.875rem; }
+    .w-4 { width: 1.0rem; }
+    .w-4\.5 { width: 1.125rem; }
+    .w-5 { width: 1.25rem; }
+    .w-6 { width: 1.5rem; }
+    .w-8 { width: 2.0rem; }
+    .w-9 { width: 2.25rem; }
+    .w-full { width: 100%; }
+    .whitespace-nowrap { white-space: nowrap; }
+    .z-30 { z-index: 30; }
+    .z-50 { z-index: 50; }
+    .z-\[60\] { z-index: 60; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+
     :root {
       color-scheme: dark;
     }
@@ -2615,7 +2846,7 @@
   </script>
 
   <!-- SINCRONIZACIÓN EN TIEMPO REAL CON FIREBASE FIRESTORE -->
-  <script type="module">
+  <script type="module" onerror="console.warn('Modo sin conexión: sincronización en la nube en espera')">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import {
       getFirestore,
@@ -2989,7 +3220,7 @@
   </script>
   <!-- REGISTRO DEL SERVICE WORKER PARA MODO SIN CONEXIÓN -->
   <script>
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.protocol === 'http:')) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js', { scope: './' })
           .then((reg) => {
