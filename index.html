@@ -241,23 +241,40 @@
                 <div id="crear-cat-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
               </div>
 
-              <!-- Foto / Emoticono + Nombre -->
-              <div class="flex items-center gap-2">
-                <button
-                  id="btn-crear-foto"
-                  type="button"
-                  onclick="abrirSelectorImagen('NUEVO_PROD')"
-                  title="Añadir foto o ver emoticono"
-                  class="shrink-0">
-                </button>
+              <!-- Foto / Emoticono + Nombre + Buscador Worker -->
+              <div class="flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                  <button
+                    id="btn-crear-foto"
+                    type="button"
+                    onclick="abrirSelectorImagen('NUEVO_PROD')"
+                    title="Añadir foto o ver emoticono"
+                    class="shrink-0">
+                  </button>
 
-                <input
-                  id="input-nuevo-producto"
-                  type="text"
-                  oninput="onNombreNuevoProductoChange(this.value)"
-                  onkeydown="if(event.key==='Enter'){ event.preventDefault(); guardarYAnadirNuevoProducto(); }"
-                  placeholder="Nombre del producto..."
-                  class="flex-1 min-w-0 rounded-xl bg-[#0B0B0B] border border-[#2E2E2E] focus:border-[#90CAF9] outline-none px-3 py-2.5 text-sm text-[#F2F2F2] placeholder-[#7A7A7A] transition" />
+                  <input
+                    id="input-nuevo-producto"
+                    type="text"
+                    oninput="onNombreNuevoProductoChange(this.value)"
+                    onkeydown="if(event.key==='Enter'){ event.preventDefault(); guardarYAnadirNuevoProducto(); }"
+                    placeholder="Nombre del producto..."
+                    class="flex-1 min-w-0 rounded-xl bg-[#0B0B0B] border border-[#2E2E2E] focus:border-[#90CAF9] outline-none px-3 py-2.5 text-sm text-[#F2F2F2] placeholder-[#7A7A7A] transition" />
+
+                  <button
+                    id="btn-buscar-radarsuper"
+                    type="button"
+                    onclick="buscarPreciosComparador()"
+                    title="Buscar precio, supermercado e imagen"
+                    class="px-3 py-2.5 rounded-xl bg-[#232C38] text-[#90CAF9] border border-[#90CAF9]/40 text-xs font-bold hover:bg-[#2B3746] active:scale-95 transition shrink-0 flex items-center gap-1">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <circle cx="11" cy="11" r="7" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35" />
+                    </svg>
+                    <span>Buscar</span>
+                  </button>
+                </div>
+
+                <div id="sugerencias-precios-box" class="hidden rounded-xl bg-[#0E0E0E] border border-[#2B2B2B]"></div>
               </div>
 
               <!-- Pasillo opcional y Precio unitario (€) -->
@@ -428,7 +445,9 @@
 
     const SUPERMERCADOS_INICIALES = [
       { nombre: 'Aldi', logoDataUrl: null },
-      { nombre: 'Mercadona', logoDataUrl: null }
+      { nombre: 'Mercadona', logoDataUrl: null },
+      { nombre: 'Lidl', logoDataUrl: null },
+      { nombre: 'Carrefour', logoDataUrl: null }
     ];
 
     const HABITUALES_INICIALES = [
@@ -2359,6 +2378,226 @@
       });
       renderizarCuerpoGestorListasCompartidas();
     }
+
+    // =========================================================================
+    // BUSCADOR AUTOMÁTICO VIA CLOUDFLARE WORKER + CACHÉ LOCAL
+    // =========================================================================
+    const WORKER_PRECIOS_URL = 'https://acomprar-precios.actosivan.workers.dev';
+    const CACHE_PRECIOS_KEY = 'acomprar_cache_precios_v2';
+    const CACHE_PRECIOS_TTL = 12 * 60 * 60 * 1000;
+
+    let sugerenciasPreciosActuales = [];
+    let buscandoPreciosEnCurso = false;
+    let timerAutoBusquedaWorker = null;
+
+    try {
+      localStorage.removeItem('acomprar_cache_precios_v1');
+    } catch (_) {}
+
+    function leerCachePrecios() {
+      try {
+        return JSON.parse(localStorage.getItem(CACHE_PRECIOS_KEY) || '{}');
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function guardarCachePrecios(cache) {
+      try {
+        localStorage.setItem(CACHE_PRECIOS_KEY, JSON.stringify(cache));
+      } catch (_) {}
+    }
+
+    function inferirCategoriaProducto(nombre = '') {
+      const t = String(nombre).toLowerCase();
+      if (/(detergente|lavadora|suavizante|lejia|lejía|fregasuelos|limpia|lavavajillas|bayeta|estropajo|basura|papel higienico|papel higiénico)/.test(t)) {
+        return 'Limpieza';
+      }
+      if (/(gel|champu|champú|jabon|jabón|diente|dentifrico|dentífrico|desodorante|crema|afeitar|panal|pañal|toallita)/.test(t)) {
+        return 'Higiene personal';
+      }
+      return 'Comida';
+    }
+
+    function etiquetaFormatoDesdeImagen(imagenUrl = '') {
+      const u = String(imagenUrl || '').toLowerCase();
+      if (!u) return '';
+      if (u.includes('pack-6')) return 'Pack 6';
+      if (u.includes('pack-4')) return 'Pack 4';
+      if (u.includes('botella')) return 'Botella';
+      if (u.includes('brick')) return 'Brick';
+      return '';
+    }
+
+    function filtrarResultadosWorker(lista = []) {
+      const vistos = new Set();
+      return (Array.isArray(lista) ? lista : [])
+        .map((item) => {
+          const nombreBase = String(item?.nombre || '').trim();
+          const formato = etiquetaFormatoDesdeImagen(item?.imagenUrl);
+          const nombreMostrado = formato && !nombreBase.toLowerCase().includes(formato.toLowerCase())
+            ? `${nombreBase} (${formato})`
+            : nombreBase;
+          return {
+            nombre: nombreMostrado || nombreBase,
+            precio: normalizarPrecio(item?.precio),
+            supermercado: String(item?.supermercado || '').trim() || (state.supermercados[0]?.nombre || 'Mercadona'),
+            imagenUrl: item?.imagenUrl || null
+          };
+        })
+        .filter((it) => {
+          if (!it.nombre) return false;
+          const clave = `${it.nombre.toLowerCase()}|${it.precio ?? ''}|${it.supermercado.toLowerCase()}`;
+          if (vistos.has(clave)) return false;
+          vistos.add(clave);
+          return true;
+        })
+        .slice(0, 16);
+    }
+
+    async function buscarPreciosComparador(silencioso = false) {
+      const inputNombre = document.getElementById('input-nuevo-producto');
+      const consulta = (inputNombre ? inputNombre.value : state.textoProducto || '').trim();
+      state.textoProducto = consulta;
+
+      if (consulta.length < 3) {
+        if (!silencioso) mostrarToast('Escribe al menos 3 letras para buscar');
+        return;
+      }
+
+      const claveCache = consulta.toLowerCase();
+      const cache = leerCachePrecios();
+      const entrada = cache[claveCache];
+
+      if (entrada && (Date.now() - entrada.ts) < CACHE_PRECIOS_TTL) {
+        sugerenciasPreciosActuales = entrada.items || [];
+        renderSugerenciasPrecios();
+        return;
+      }
+
+      buscandoPreciosEnCurso = true;
+      sugerenciasPreciosActuales = [];
+      renderSugerenciasPrecios();
+
+      try {
+        const resp = await fetch(`${WORKER_PRECIOS_URL}?q=${encodeURIComponent(consulta)}&limit=24`);
+        if (!resp.ok) throw new Error('Error consultando Worker');
+        const data = await resp.json();
+        const items = filtrarResultadosWorker(data?.resultados);
+
+        cache[claveCache] = { ts: Date.now(), items };
+        guardarCachePrecios(cache);
+        sugerenciasPreciosActuales = items;
+      } catch (err) {
+        console.warn('Error en búsqueda automática:', err);
+        sugerenciasPreciosActuales = [];
+        if (!silencioso) mostrarToast('No se pudieron cargar los datos ahora');
+      } finally {
+        buscandoPreciosEnCurso = false;
+        renderSugerenciasPrecios();
+      }
+    }
+
+    function renderSugerenciasPrecios() {
+      const box = document.getElementById('sugerencias-precios-box');
+      if (!box) return;
+
+      if (buscandoPreciosEnCurso) {
+        box.classList.remove('hidden');
+        box.innerHTML = `<p class="text-xs text-[#90CAF9] px-3 py-2">Buscando precios y datos...</p>`;
+        return;
+      }
+
+      if (!sugerenciasPreciosActuales.length) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="flex items-center justify-between px-2.5 pt-2 pb-1">
+          <span class="text-[11px] font-semibold text-[#90CAF9]">Coincidencias (toca para rellenar todo):</span>
+          <button type="button" onclick="cerrarSugerenciasPrecios()" class="text-[11px] text-[#9E9E9E] hover:text-white">Cerrar</button>
+        </div>
+        <div class="flex flex-col gap-1 p-1.5 max-h-52 overflow-y-auto">
+          ${sugerenciasPreciosActuales.map((item, idx) => {
+            const precioTxt = item.precio !== null ? formatearEuros(item.precio) : 'Sin precio';
+            const thumbHtml = item.imagenUrl
+              ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.nombre)}" onerror="this.style.display='none'" class="w-9 h-9 rounded-lg object-cover bg-[#181818] border border-[#2E2E2E] shrink-0" />`
+              : `<span class="w-9 h-9 rounded-lg bg-[#181818] border border-[#2E2E2E] flex items-center justify-center text-base shrink-0">${obtenerEmoticonoProducto(item.nombre, inferirCategoriaProducto(item.nombre))}</span>`;
+
+            return `
+              <button
+                type="button"
+                onclick="aplicarSugerenciaPrecio(${idx})"
+                class="w-full text-left rounded-xl bg-[#161616] hover:bg-[#202A36] border border-[#2A2A2A] hover:border-[#90CAF9]/50 px-2.5 py-2 flex items-center gap-2.5 transition">
+                ${thumbHtml}
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-semibold text-[#F2F2F2] truncate">${escapeHtml(item.nombre)}</p>
+                  <p class="text-[11px] text-[#A5D6A7] truncate">${escapeHtml(item.supermercado)}</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-[#1A2E22] text-[#A5D6A7] border border-[#A5D6A7]/30 text-xs font-bold shrink-0">
+                  ${escapeHtml(precioTxt)}
+                </span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function cerrarSugerenciasPrecios() {
+      sugerenciasPreciosActuales = [];
+      renderSugerenciasPrecios();
+    }
+
+    function aplicarSugerenciaPrecio(indice) {
+      const item = sugerenciasPreciosActuales[indice];
+      if (!item) return;
+
+      const inputNombre = document.getElementById('input-nuevo-producto');
+      const inputPrecio = document.getElementById('input-nuevo-precio');
+
+      if (item.nombre) {
+        state.textoProducto = item.nombre;
+        if (inputNombre) inputNombre.value = item.nombre;
+      }
+
+      const precioNorm = normalizarPrecio(item.precio);
+      state.precioNuevo = precioNorm;
+      if (inputPrecio) {
+        inputPrecio.value = precioNorm !== null ? String(precioNorm.toFixed(2)).replace('.', ',') : '';
+      }
+
+      if (item.supermercado) {
+        state.supermercadoSeleccionado = asegurarSupermercadoExiste(item.supermercado);
+      }
+
+      state.categoriaSeleccionada = inferirCategoriaProducto(item.nombre);
+
+      if (item.imagenUrl) {
+        state.fotoNuevaDataUrl = item.imagenUrl;
+      }
+
+      cerrarSugerenciasPrecios();
+      renderPestanaCrearNuevo();
+      mostrarToast(`Rellenado: ${item.nombre}`);
+    }
+
+    const _onNombreNuevoProductoChangeOriginal = onNombreNuevoProductoChange;
+    onNombreNuevoProductoChange = function(valor) {
+      _onNombreNuevoProductoChangeOriginal(valor);
+      if (timerAutoBusquedaWorker) clearTimeout(timerAutoBusquedaWorker);
+      const limpio = String(valor || '').trim();
+      if (limpio.length < 3) {
+        cerrarSugerenciasPrecios();
+        return;
+      }
+      timerAutoBusquedaWorker = setTimeout(() => {
+        buscarPreciosComparador(true);
+      }, 450);
+    };
 
     window.addEventListener('DOMContentLoaded', () => {
       try {
