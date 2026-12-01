@@ -1068,19 +1068,26 @@
       }
     }
 
+    function normalizarTextoBusqueda(texto) {
+      return String(texto || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    }
+
     function renderListadoHabituales() {
       const container = document.getElementById('habituales-list-container');
       if (!container) return;
 
-      const q = state.busquedaHabitual.trim().toLowerCase();
+      const q = normalizarTextoBusqueda(state.busquedaHabitual.trim());
       const filtrados = state.habituales
         .filter((hab) => {
           const okCat = state.filtroCategoriaHabitual === 'Todas' ||
             String(hab.categoria || '').toLowerCase() === state.filtroCategoriaHabitual.toLowerCase();
           const okQuery = !q ||
-            String(hab.nombre || '').toLowerCase().includes(q) ||
-            String(hab.supermercado || '').toLowerCase().includes(q) ||
-            String(hab.categoria || '').toLowerCase().includes(q) ||
+            normalizarTextoBusqueda(hab.nombre).includes(q) ||
+            normalizarTextoBusqueda(hab.supermercado).includes(q) ||
+            normalizarTextoBusqueda(hab.categoria).includes(q) ||
             (hab.pasillo && (`pasillo ${hab.pasillo}`).includes(q));
           return okCat && okQuery;
         })
