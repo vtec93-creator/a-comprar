@@ -585,18 +585,48 @@
       const listasGuardadas = cargarJsonLocalStorage(STORAGE_KEYS.LISTAS_COMPARTIDAS, []);
       state.listasCompartidasGuardadas = Array.isArray(listasGuardadas) ? listasGuardadas : [];
 
+      const mapaFotosHab = new Map();
+      for (const h of state.habituales) {
+        if (h && h.nombre && h.fotoDataUrl) {
+          mapaFotosHab.set(String(h.nombre).trim().toLowerCase(), h.fotoDataUrl);
+        }
+      }
+
       const prodsGuardados = cargarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, []);
-      state.productos = prodsGuardados.map((p) => ({
-        ...p,
-        supermercado: p.supermercado || defaultSuper,
-        pasillo: normalizarPasillo(p.pasillo),
-        precio: normalizarPrecio(p.precio)
-      }));
+      state.productos = prodsGuardados.map((p) => {
+        const clave = String(p.nombre || '').trim().toLowerCase();
+        return {
+          ...p,
+          supermercado: p.supermercado || defaultSuper,
+          pasillo: normalizarPasillo(p.pasillo),
+          precio: normalizarPrecio(p.precio),
+          fotoDataUrl: p.fotoDataUrl || mapaFotosHab.get(clave) || null
+        };
+      });
+    }
+
+    function guardarProductosDeduplicados() {
+      const mapaFotosHab = new Map();
+      for (const h of state.habituales) {
+        if (h && h.nombre && h.fotoDataUrl) {
+          mapaFotosHab.set(String(h.nombre).trim().toLowerCase(), h.fotoDataUrl);
+        }
+      }
+      const serializados = state.productos.map((p) => {
+        const clave = String(p.nombre || '').trim().toLowerCase();
+        const fotoHab = mapaFotosHab.get(clave);
+        const redundante = Boolean(fotoHab && p.fotoDataUrl === fotoHab);
+        return {
+          ...p,
+          fotoDataUrl: redundante ? null : (p.fotoDataUrl || null)
+        };
+      });
+      guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, serializados);
     }
 
     function persistirTodo() {
-      guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
       guardarJsonLocalStorage(STORAGE_KEYS.HABITUALES, state.habituales);
+      guardarProductosDeduplicados();
       guardarJsonLocalStorage(STORAGE_KEYS.SUPERMERCADOS, state.supermercados);
       if (state.salaCompartidaId && !state._aplicandoRemoto && typeof window.sincronizarListaHaciaSala === 'function') {
         window.sincronizarListaHaciaSala();
@@ -1924,7 +1954,9 @@
       state.destinoImagen = null;
       if (!file || !destino) return;
 
-      comprimirArchivoImagenABase64(file, 320, 0.60).then((dataUrl) => {
+      const maxLadoDestino = destino === 'LOGO_SUPER' ? 160 : 320;
+      const calidadDestino = destino === 'LOGO_SUPER' ? 0.65 : 0.60;
+      comprimirArchivoImagenABase64(file, maxLadoDestino, calidadDestino).then((dataUrl) => {
         if (!dataUrl) {
           mostrarToast('No se pudo cargar la imagen');
           return;
@@ -2476,7 +2508,15 @@
 
     function leerCachePrecios() {
       try {
-        return JSON.parse(localStorage.getItem(CACHE_PRECIOS_KEY) || '{}');
+        const raw = JSON.parse(localStorage.getItem(CACHE_PRECIOS_KEY) || '{}');
+        const ahora = Date.now();
+        const limpio = {};
+        for (const [k, v] of Object.entries(raw)) {
+          if (v && (ahora - Number(v.ts || 0)) < CACHE_PRECIOS_TTL) {
+            limpio[k] = v;
+          }
+        }
+        return limpio;
       } catch (_) {
         return {};
       }
@@ -2484,7 +2524,12 @@
 
     function guardarCachePrecios(cache) {
       try {
-        localStorage.setItem(CACHE_PRECIOS_KEY, JSON.stringify(cache));
+        const ahora = Date.now();
+        const vigentes = Object.entries(cache || {})
+          .filter(([, v]) => v && (ahora - Number(v.ts || 0)) < CACHE_PRECIOS_TTL)
+          .sort((a, b) => Number(b[1].ts || 0) - Number(a[1].ts || 0))
+          .slice(0, 15);
+        localStorage.setItem(CACHE_PRECIOS_KEY, JSON.stringify(Object.fromEntries(vigentes)));
       } catch (_) {}
     }
 
@@ -2746,7 +2791,7 @@
           });
           if (actualizado) {
             guardarJsonLocalStorage(STORAGE_KEYS.HABITUALES, state.habituales);
-            guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+            guardarProductosDeduplicados();
             renderHabituales();
             renderListaPrincipal();
           }
@@ -2963,7 +3008,7 @@
           }
 
           state.productos = entrantes;
-          guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+          guardarProductosDeduplicados();
         }
 
         state._aplicandoRemoto = false;
