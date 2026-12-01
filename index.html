@@ -862,7 +862,7 @@
       if (fotoDataUrl) {
         return `
           <div ${attrsClick} style="width:${sizePx}px;height:${sizePx}px;" class="relative rounded-xl bg-[#222222] border border-[#2F2F2F] overflow-hidden shrink-0 ${clickAmpliar ? 'cursor-pointer' : ''}">
-            <img src="${fotoDataUrl}" alt="${escapeHtml(nombre || 'Producto')}" class="w-full h-full object-cover" />
+            <img src="${fotoDataUrl}" alt="${escapeHtml(nombre || 'Producto')}" onerror="this.style.display='none'" class="w-full h-full object-cover" />
             <span style="width:${badgeEmojiSize}px;height:${badgeEmojiSize}px;font-size:${badgeEmojiFont}px;" class="absolute bottom-0.5 right-0.5 rounded-full bg-black/85 border border-white/15 flex items-center justify-center leading-none">
               ${emoji}
             </span>
@@ -1981,6 +1981,39 @@
       });
     }
 
+    function comprimirUrlImagenABase64(url, maxLado = 640, calidad = 0.78) {
+      return new Promise((resolve) => {
+        try {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            try {
+              let w = img.width;
+              let h = img.height;
+              if (!w || !h) { resolve(null); return; }
+              if (w > maxLado || h > maxLado) {
+                if (w >= h) { h = Math.round((h * maxLado) / w); w = maxLado; }
+                else { w = Math.round((w * maxLado) / h); h = maxLado; }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) { resolve(null); return; }
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', calidad));
+            } catch (_) {
+              resolve(null);
+            }
+          };
+          img.onerror = () => resolve(null);
+          img.src = url;
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
     function abrirFotoAmpliadaPorUrl(dataUrl, titulo = 'Vista previa') {
       abrirModal({
         titulo: titulo || 'Vista previa',
@@ -2145,7 +2178,7 @@
           categoria: CATEGORIAS_DISPONIBLES.includes(h.categoria) ? h.categoria : 'Comida',
           pasillo: normalizarPasillo(h.pasillo),
           precio: normalizarPrecio(h.precio),
-          fotoDataUrl: typeof h.fotoDataUrl === 'string' && h.fotoDataUrl.startsWith('data:image/') ? h.fotoDataUrl : null,
+          fotoDataUrl: typeof h.fotoDataUrl === 'string' && (/^data:image\//i.test(h.fotoDataUrl) || /^https?:\/\//i.test(h.fotoDataUrl)) ? h.fotoDataUrl : null,
           vecesUsado: Number(h.vecesUsado) || 0
         }));
 
@@ -2634,13 +2667,44 @@
 
       state.categoriaSeleccionada = inferirCategoriaProducto(item.nombre);
 
-      if (item.imagenUrl) {
-        state.fotoNuevaDataUrl = item.imagenUrl;
+      const urlImagenSugerencia = item.imagenUrl || null;
+      if (urlImagenSugerencia) {
+        state.fotoNuevaDataUrl = urlImagenSugerencia;
       }
 
       cerrarSugerenciasPrecios();
       renderPestanaCrearNuevo();
       mostrarToast(`Rellenado: ${item.nombre}`);
+
+      if (urlImagenSugerencia && /^https?:\/\//i.test(urlImagenSugerencia)) {
+        comprimirUrlImagenABase64(urlImagenSugerencia, 640, 0.78).then((dataUrlLocal) => {
+          if (!dataUrlLocal) return;
+          if (state.fotoNuevaDataUrl === urlImagenSugerencia) {
+            state.fotoNuevaDataUrl = dataUrlLocal;
+            renderBadgeCrearNuevo();
+          }
+          const nombreLower = String(item.nombre || '').trim().toLowerCase();
+          let actualizado = false;
+          state.habituales.forEach((h) => {
+            if (String(h.nombre || '').trim().toLowerCase() === nombreLower && h.fotoDataUrl === urlImagenSugerencia) {
+              h.fotoDataUrl = dataUrlLocal;
+              actualizado = true;
+            }
+          });
+          state.productos.forEach((p) => {
+            if (String(p.nombre || '').trim().toLowerCase() === nombreLower && p.fotoDataUrl === urlImagenSugerencia) {
+              p.fotoDataUrl = dataUrlLocal;
+              actualizado = true;
+            }
+          });
+          if (actualizado) {
+            guardarJsonLocalStorage(STORAGE_KEYS.HABITUALES, state.habituales);
+            guardarJsonLocalStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+            renderHabituales();
+            renderListaPrincipal();
+          }
+        }).catch(() => {});
+      }
     }
 
     const _onNombreNuevoProductoChangeOriginal = onNombreNuevoProductoChange;
