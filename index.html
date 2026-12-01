@@ -863,10 +863,23 @@
       return `<svg class="${extraClass}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>`;
     }
 
+    let _mapaSupersCacheRef = null;
+    let _mapaSupersPorNombre = new Map();
+    function obtenerSuperPorNombre(nombreSuper) {
+      if (_mapaSupersCacheRef !== state.supermercados) {
+        _mapaSupersPorNombre = new Map();
+        for (const s of state.supermercados) {
+          if (s && s.nombre) _mapaSupersPorNombre.set(s.nombre.toLowerCase(), s);
+        }
+        _mapaSupersCacheRef = state.supermercados;
+      }
+      return _mapaSupersPorNombre.get(String(nombreSuper || '').toLowerCase()) || null;
+    }
+
     function renderSuperLogoMini(nombreSuper, sizePx = 22) {
-      const sup = state.supermercados.find((s) => s.nombre.toLowerCase() === String(nombreSuper || '').toLowerCase());
+      const sup = obtenerSuperPorNombre(nombreSuper);
       if (sup && sup.logoDataUrl) {
-        return `<img src="${sup.logoDataUrl}" alt="${escapeHtml(sup.nombre)}" style="width:${sizePx}px;height:${sizePx}px;" class="rounded-full object-cover shrink-0 border border-[#333333]" />`;
+        return `<img src="${sup.logoDataUrl}" alt="${escapeHtml(sup.nombre)}" decoding="async" style="width:${sizePx}px;height:${sizePx}px;" class="rounded-full object-cover shrink-0 border border-[#333333]" />`;
       }
       const iconSize = Math.max(14, Math.round(sizePx * 0.72));
       return `
@@ -892,7 +905,7 @@
       if (fotoDataUrl) {
         return `
           <div ${attrsClick} style="width:${sizePx}px;height:${sizePx}px;" class="relative rounded-xl bg-[#222222] border border-[#2F2F2F] overflow-hidden shrink-0 ${clickAmpliar ? 'cursor-pointer' : ''}">
-            <img src="${fotoDataUrl}" alt="${escapeHtml(nombre || 'Producto')}" onerror="this.style.display='none'" class="w-full h-full object-cover" />
+            <img src="${fotoDataUrl}" alt="${escapeHtml(nombre || 'Producto')}" loading="lazy" decoding="async" onerror="this.style.display='none'" class="w-full h-full object-cover" />
             <span style="width:${badgeEmojiSize}px;height:${badgeEmojiSize}px;font-size:${badgeEmojiFont}px;" class="absolute bottom-0.5 right-0.5 rounded-full bg-black/85 border border-white/15 flex items-center justify-center leading-none">
               ${emoji}
             </span>
@@ -918,6 +931,10 @@
     function alternarMenuDesplegable() {
       state.menuDesplegado = !state.menuDesplegado;
       renderDrawerHeader();
+      if (state.menuDesplegado) {
+        if (state.tabActiva === 0) renderHabituales();
+        else if (state.tabActiva === 1) renderPestanaCrearNuevo();
+      }
     }
 
     function renderDrawerHeader() {
@@ -977,11 +994,19 @@
       else if (indice === 2) renderPestanaImportarExportar();
     }
 
+    let timerBusquedaHabitual = null;
     function onBuscarHabitualChange(valor) {
       state.busquedaHabitual = valor;
       const btnClear = document.getElementById('btn-limpiar-busqueda-hab');
       if (btnClear) btnClear.classList.toggle('hidden', !valor || valor.trim().length === 0);
-      renderListadoHabituales();
+      if (timerBusquedaHabitual) clearTimeout(timerBusquedaHabitual);
+      if (!valor || !valor.trim()) {
+        renderListadoHabituales();
+        return;
+      }
+      timerBusquedaHabitual = setTimeout(() => {
+        renderListadoHabituales();
+      }, 110);
     }
 
     function limpiarBusquedaHabitual() {
@@ -1078,6 +1103,14 @@
         grupos.get(cat).push(hab);
       }
 
+      const cantidadesEnLista = new Map();
+      for (const p of state.productos) {
+        if (p && !p.comprado && p.nombre) {
+          const clave = String(p.nombre).trim().toLowerCase();
+          cantidadesEnLista.set(clave, (cantidadesEnLista.get(clave) || 0) + (Number(p.cantidad) || 1));
+        }
+      }
+
       const defaultSuper = state.supermercados[0]?.nombre || 'Aldi';
       let html = '';
 
@@ -1092,9 +1125,7 @@
         }
 
         for (const hab of itemsCat) {
-          const enListaCantidad = state.productos
-            .filter((p) => !p.comprado && String(p.nombre || '').trim().toLowerCase() === String(hab.nombre || '').trim().toLowerCase())
-            .reduce((acc, p) => acc + (Number(p.cantidad) || 1), 0);
+          const enListaCantidad = cantidadesEnLista.get(String(hab.nombre || '').trim().toLowerCase()) || 0;
 
           const estaEnLista = enListaCantidad > 0;
           const cardCls = estaEnLista ? 'bg-[#12261B] border-[#2E7D32]' : 'bg-[#1A1A1A] border-[#2A2A2A]';
@@ -1881,8 +1912,8 @@
       registrarPuntoDeshacer('toggleComprado');
       prod.comprado = !prod.comprado;
       persistirTodo();
-      renderHabituales();
       renderListaPrincipal();
+      if (state.menuDesplegado && state.tabActiva === 0) renderHabituales();
       mostrarToast(prod.comprado ? `Marcado: ${prod.nombre}` : `Desmarcado: ${prod.nombre}`, { permitirDeshacer: true });
     }
 
@@ -1892,8 +1923,8 @@
       registrarPuntoDeshacer('eliminarProducto');
       state.productos = state.productos.filter((p) => p.id !== idProducto);
       persistirTodo();
-      renderHabituales();
       renderListaPrincipal();
+      if (state.menuDesplegado && state.tabActiva === 0) renderHabituales();
       mostrarToast(`Eliminado: ${prod.nombre}`, { permitirDeshacer: true });
     }
 
@@ -2501,6 +2532,7 @@
     let sugerenciasPreciosActuales = [];
     let buscandoPreciosEnCurso = false;
     let timerAutoBusquedaWorker = null;
+    let abortControllerWorker = null;
 
     try {
       localStorage.removeItem('acomprar_cache_precios_v1');
@@ -2600,26 +2632,38 @@
         return;
       }
 
+      if (abortControllerWorker) {
+        try { abortControllerWorker.abort(); } catch (_) {}
+      }
+      const controladorActual = new AbortController();
+      abortControllerWorker = controladorActual;
+
       buscandoPreciosEnCurso = true;
       sugerenciasPreciosActuales = [];
       renderSugerenciasPrecios();
 
       try {
-        const resp = await fetch(`${WORKER_PRECIOS_URL}?q=${encodeURIComponent(consulta)}&limit=24`);
+        const resp = await fetch(`${WORKER_PRECIOS_URL}?q=${encodeURIComponent(consulta)}&limit=24`, {
+          signal: controladorActual.signal
+        });
         if (!resp.ok) throw new Error('Error consultando Worker');
         const data = await resp.json();
+        if (controladorActual.signal.aborted) return;
         const items = filtrarResultadosWorker(data?.resultados);
 
         cache[claveCache] = { ts: Date.now(), items };
         guardarCachePrecios(cache);
         sugerenciasPreciosActuales = items;
       } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.warn('Error en búsqueda automática:', err);
         sugerenciasPreciosActuales = [];
         if (!silencioso) mostrarToast('No se pudieron cargar los datos ahora');
       } finally {
-        buscandoPreciosEnCurso = false;
-        renderSugerenciasPrecios();
+        if (abortControllerWorker === controladorActual) {
+          buscandoPreciosEnCurso = false;
+          renderSugerenciasPrecios();
+        }
       }
     }
 
@@ -2810,7 +2854,7 @@
       }
       timerAutoBusquedaWorker = setTimeout(() => {
         buscarPreciosComparador(true);
-      }, 450);
+      }, 350);
     };
 
     window.addEventListener('DOMContentLoaded', () => {
