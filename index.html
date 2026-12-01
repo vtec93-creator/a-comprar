@@ -1924,7 +1924,7 @@
       state.destinoImagen = null;
       if (!file || !destino) return;
 
-      comprimirArchivoImagenABase64(file, 640, 0.78).then((dataUrl) => {
+      comprimirArchivoImagenABase64(file, 320, 0.60).then((dataUrl) => {
         if (!dataUrl) {
           mostrarToast('No se pudo cargar la imagen');
           return;
@@ -2230,7 +2230,54 @@
       renderPestanaCrearNuevo();
       renderFiltrosSupermercadoPrincipal();
       renderListaPrincipal();
-      mostrarToast(modo === 'reemplazar' ? 'Catálogo reemplazado' : 'Catálogo fusionado');
+      mostrarToast(modo === 'reemplazar' ? 'Catálogo reemplazado · comprimiendo fotos...' : 'Catálogo fusionado · comprimiendo fotos...');
+
+      (async () => {
+        let recomprimidas = 0;
+        for (const h of state.habituales) {
+          if (!h.fotoDataUrl) continue;
+          if (/^data:image\//i.test(h.fotoDataUrl)) {
+            const img = new Image();
+            const res = await new Promise((resolve) => {
+              img.onload = () => {
+                let w = img.width;
+                let hgt = img.height;
+                if (!w || !hgt) { resolve(null); return; }
+                const maxLado = 320;
+                if (w > maxLado || hgt > maxLado) {
+                  if (w >= hgt) { hgt = Math.round((hgt * maxLado) / w); w = maxLado; }
+                  else { w = Math.round((w * maxLado) / hgt); hgt = maxLado; }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = hgt;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) { resolve(null); return; }
+                ctx.drawImage(img, 0, 0, w, hgt);
+                resolve(canvas.toDataURL('image/jpeg', 0.60));
+              };
+              img.onerror = () => resolve(null);
+              img.src = h.fotoDataUrl;
+            });
+            if (res && res !== h.fotoDataUrl) {
+              h.fotoDataUrl = res;
+              recomprimidas++;
+            }
+          } else if (/^https?:\/\//i.test(h.fotoDataUrl)) {
+            const urlOrig = h.fotoDataUrl;
+            const resUrl = await comprimirUrlImagenABase64(urlOrig, 320, 0.60);
+            if (resUrl && resUrl !== urlOrig) {
+              h.fotoDataUrl = resUrl;
+              recomprimidas++;
+            }
+          }
+        }
+        if (recomprimidas > 0) {
+          guardarJsonLocalStorage(STORAGE_KEYS.HABITUALES, state.habituales);
+          renderHabituales();
+          mostrarToast(`${recomprimidas} foto(s) optimizadas en local`);
+        }
+      })();
     }
 
     // =========================================================================
@@ -2677,7 +2724,7 @@
       mostrarToast(`Rellenado: ${item.nombre}`);
 
       if (urlImagenSugerencia && /^https?:\/\//i.test(urlImagenSugerencia)) {
-        comprimirUrlImagenABase64(urlImagenSugerencia, 640, 0.78).then((dataUrlLocal) => {
+        comprimirUrlImagenABase64(urlImagenSugerencia, 320, 0.60).then((dataUrlLocal) => {
           if (!dataUrlLocal) return;
           if (state.fotoNuevaDataUrl === urlImagenSugerencia) {
             state.fotoNuevaDataUrl = dataUrlLocal;
